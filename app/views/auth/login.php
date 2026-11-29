@@ -25,6 +25,10 @@
     <label>Email</label><input type="email" name="email" required>
     <label>Password</label><input type="password" name="password" required>
     <a class="forgot" href="<?= APP_URL ?>/forgot_password.php">Forgot Password?</a>
+    <?php if (!empty($showCaptcha)): ?>
+      <?= captchaWidget(CaptchaService::FORM_LOGIN, 'Security check — type the code shown') ?>
+    <?php endif; ?>
+    <?= captchaHiddenFields(CaptchaService::FORM_LOGIN) ?>
     <button class="btn" type="submit">Secure Login</button>
   </form>
   <a class="btn-link" href="<?= APP_URL ?>/register.php">Register Now</a>

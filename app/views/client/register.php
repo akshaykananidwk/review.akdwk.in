@@ -60,6 +60,8 @@
       </div>
     </div>
     <div style="margin-top:10px"><label>Facilities</label><div class="facility"><div style="color:#64748b">Select category to view facilities.</div></div></div>
+    <?= captchaWidget(CaptchaService::FORM_REGISTER) ?>
+    <?= captchaHiddenFields(CaptchaService::FORM_REGISTER) ?>
     <button class="btn" type="submit" id="submitBtn">Register & Generate QR</button>
   </form>
 </div></div>
@@ -67,6 +69,12 @@
 const form=document.getElementById('registerForm'),msg=document.getElementById('formMessage'),qr=document.getElementById('qrResult'),btn=document.getElementById('submitBtn');
 const categorySelect=form.querySelector('select[name="category_id"]');
 const facilityWrap=form.querySelector('.facility');
+function refreshCaptcha(){
+  const img=document.getElementById('cfimg_register');
+  if(img){ img.src='captcha.php?f=register&n='+Date.now(); }
+  const ans=document.getElementById('_cf_a');
+  if(ans){ ans.value=''; }
+}
 const esc=(s)=>String(s).replace(/[&<>"']/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 form.addEventListener('submit',async(e)=>{e.preventDefault();msg.innerHTML='';qr.style.display='none';btn.disabled=true;btn.textContent='Processing...';
   try{
@@ -79,6 +87,10 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();msg.innerHTML='';qr
       if(r.redirect){ window.location.href=r.redirect; return; }
       qr.style.display='block';qr.innerHTML=`<h3 style="margin:0;color:#0b1f4d">Your QR Code</h3><img src="${esc(r.data.qr_image_url)}" alt="QR"><p style="word-break:break-all"><strong>Public URL:</strong><br>${esc(r.data.public_review_url)}</p><p><a href="${esc(r.data.qr_image_url)}" download>Download QR</a> | <a href="${esc(r.data.standee_image_url||'#')}" download>Download Print Standee</a></p>`;form.reset();}
   }catch(err){msg.innerHTML='<div class="err">'+esc(err?.message||'Network/server error.')+'</div>';}
+  // A challenge is single-use, so whatever the outcome the code on
+  // screen is now dead. Without this the visitor retypes the same
+  // code, is told it is wrong again, and gives up.
+  refreshCaptcha();
   btn.disabled=false;btn.textContent='Register & Generate QR';
 });
 

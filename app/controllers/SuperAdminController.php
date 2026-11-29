@@ -1082,6 +1082,18 @@ final class SuperAdminController
                 upsertSystemSetting($pdo, 'price_per_review', (string)$pricePerReview, 'int', $adminId);
                 upsertSystemSetting($pdo, 'signup_bonus_amount', (string)$signupBonusAmount, 'int', $adminId);
                 upsertSystemSetting($pdo, 'signup_subscription_trial_days', (string)$signupSubscriptionTrialDays, 'int', $adminId);
+
+                // Bot protection. The honeypot and fill-time checks are
+                // always on; these two only control the visible captcha.
+                $captchaEnabled = isset($_POST['captcha_enabled']) ? 1 : 0;
+                $captchaLoginMode = (string)($_POST['captcha_login_mode'] ?? 'after_failures');
+                if (!in_array($captchaLoginMode, ['off', 'after_failures', 'always'], true)) {
+                    $captchaLoginMode = 'after_failures';
+                }
+                $captchaFailuresBefore = max(1, min(10, (int)($_POST['captcha_login_failures_before'] ?? 2)));
+                upsertSystemSetting($pdo, 'captcha_enabled', (string)$captchaEnabled, 'bool', $adminId);
+                upsertSystemSetting($pdo, 'captcha_login_mode', $captchaLoginMode, 'string', $adminId);
+                upsertSystemSetting($pdo, 'captcha_login_failures_before', (string)$captchaFailuresBefore, 'int', $adminId);
                 upsertSystemSetting($pdo, 'default_welcome_standee_template_id', (string)$defaultWelcomeStandeeTpl, 'int', $adminId);
                 upsertSystemSetting($pdo, 'review_invite_message_template', $reviewInviteTpl, 'string', $adminId);
                 upsertSystemSetting($pdo, 'homepage_how_it_works', json_encode($howSteps, JSON_UNESCAPED_SLASHES), 'json', $adminId);
@@ -1244,6 +1256,9 @@ final class SuperAdminController
         $pricePerReview = max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
         $signupBonusAmount = max(0, (int)getSystemSetting($pdo, 'signup_bonus_amount', '0'));
         $signupSubscriptionTrialDays = max(0, (int)getSystemSetting($pdo, 'signup_subscription_trial_days', '0'));
+        $captchaEnabled = (int)getSystemSetting($pdo, 'captcha_enabled', '1') === 1;
+        $captchaLoginMode = (string)getSystemSetting($pdo, 'captcha_login_mode', 'after_failures');
+        $captchaFailuresBefore = max(1, (int)getSystemSetting($pdo, 'captcha_login_failures_before', '2'));
         $defaultStandeeTemplateId = (int)getSystemSetting($pdo, 'default_welcome_standee_template_id', '0');
         $reviewInviteMessageTemplate = getSystemSetting(
             $pdo,

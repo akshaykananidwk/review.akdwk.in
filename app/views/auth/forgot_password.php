@@ -35,6 +35,8 @@
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
         <label>Registered Email</label>
         <input type="email" name="email" required autofocus placeholder="you@example.com">
+        <?= captchaWidget(CaptchaService::FORM_FORGOT) ?>
+        <?= captchaHiddenFields(CaptchaService::FORM_FORGOT) ?>
         <button class="btn" type="submit">Send WhatsApp OTP</button>
       </form>
       <a class="btn-link" href="<?= APP_URL ?>/login.php">Back to Login</a>
@@ -63,6 +65,8 @@
         <input type="password" name="new_password" minlength="8" required>
         <label>Confirm New Password</label>
         <input type="password" name="confirm_password" minlength="8" required>
+        <?= captchaWidget(CaptchaService::FORM_RESET) ?>
+        <?= captchaHiddenFields(CaptchaService::FORM_RESET) ?>
         <button class="btn" type="submit">Reset Password</button>
       </form>
       <a class="btn-link" href="<?= APP_URL ?>/forgot_password.php">Resend OTP</a>

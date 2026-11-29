@@ -34,6 +34,21 @@ require __DIR__ . '/partials/layout_head.php';
       <div><label>Master API Key (Admin Only)</label><input name="master_api_key" value="<?= htmlspecialchars($masterApiKey) ?>" required></div>
       <div><label>Price per Review (credits)</label><input type="number" min="1" step="1" name="price_per_review" value="<?= (int)$pricePerReview ?>" required></div>
       <div><label>Sign-up Bonus Amount (credits)</label><input type="number" min="0" step="1" name="signup_bonus_amount" value="<?= (int)$signupBonusAmount ?>"><div style="font-size:.78rem;color:#475569;margin-top:4px">New businesses are auto-credited this amount on registration. Set to 0 to disable.</div></div>
+            <div style="grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:12px;margin-top:4px">
+        <label style="font-size:1rem">🤖 Bot &amp; Spam Protection</label>
+        <div class="hint" style="margin-bottom:8px">Two invisible checks (a hidden honeypot field and a minimum form-fill time) always run on login, registration and password reset — they cost a real visitor nothing. The settings below control only the <strong>visible</strong> security code.</div>
+      </div>
+      <div><label><input type="checkbox" name="captcha_enabled" value="1" <?= !empty($captchaEnabled) ? 'checked' : '' ?>> Show a security code (captcha)</label><div class="hint">Always shown on <strong>registration</strong>, <strong>forgot password</strong> and <strong>OTP / reset password</strong>. Unticking this leaves the two invisible checks running.</div></div>
+      <div>
+        <label>Security code on login</label>
+        <select name="captcha_login_mode">
+          <option value="after_failures" <?= ($captchaLoginMode ?? 'after_failures') === 'after_failures' ? 'selected' : '' ?>>Only after failed attempts (recommended)</option>
+          <option value="always" <?= ($captchaLoginMode ?? '') === 'always' ? 'selected' : '' ?>>Every time</option>
+          <option value="off" <?= ($captchaLoginMode ?? '') === 'off' ? 'selected' : '' ?>>Never on login</option>
+        </select>
+        <div class="hint">Staff and clients share one login page, so <em>Every time</em> would show the code to staff as well. <em>Only after failed attempts</em> keeps normal sign-ins clean while a password-guessing script meets the code immediately and cannot get past it.</div>
+      </div>
+      <div><label>Show it after how many failures</label><input type="number" min="1" max="10" step="1" name="captcha_login_failures_before" value="<?= (int)($captchaFailuresBefore ?? 2) ?>"><div class="hint">Counted per IP address and per email over 15 minutes. Only used by the <em>after failed attempts</em> mode.</div></div>
       <div><label>Sign-up free validity (days)</label><input type="number" min="0" step="1" name="signup_subscription_trial_days" value="<?= (int)$signupSubscriptionTrialDays ?>"><div class="hint"><strong>0 = paid from day one</strong> — a new business must recharge before their QR works. This is the default. Set a number only if you deliberately want to run a trial; the homepage then says so automatically.</div></div>
       <div>
         <label>Default Welcome Standee Template</label>

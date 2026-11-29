@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/captcha_helper.php';
 require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../helpers/audit_helper.php';
 require_once __DIR__ . '/../helpers/rate_limit_helper.php';
@@ -34,6 +35,9 @@ final class AuthController
             exit;
         }
         $error = '';
+        // On a GET there is no email yet, so the decision rests on this
+        // IP's recent failures alone.
+        $showCaptcha = captchaRequiredForLogin(getPDO(), '');
         require __DIR__ . '/../views/auth/login.php';
     }
 
@@ -43,6 +47,25 @@ final class AuthController
         $error = '';
         $email = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
+
+        $pdo = getPDO();
+
+        // Bot protection. The honeypot and the fill-time check run on
+        // every attempt and cost a person nothing; the visible captcha
+        // appears per captchaRequiredForLogin() — by default only once
+        // attempts have started failing, so staff and customers signing
+        // in normally never meet one, while a script meets one on its
+        // third try and cannot get past it.
+        $showCaptcha = captchaRequiredForLogin($pdo, $email);
+        $captchaError = captchaValidateSubmission(CaptchaService::FORM_LOGIN, $showCaptcha);
+        if ($captchaError !== '') {
+            $error = $captchaError;
+            // Whatever happens, the next render offers a challenge, so a
+            // person is never stuck on a form they cannot satisfy.
+            $showCaptcha = captchaEnabled($pdo);
+            require __DIR__ . '/../views/auth/login.php';
+            return;
+        }
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
             $error = 'Please enter valid credentials.';
@@ -78,7 +101,6 @@ final class AuthController
             return;
         }
 
-        $pdo = getPDO();
         $adminStmt = $pdo->prepare("SELECT id, email, password_hash, role, is_active FROM admins WHERE email = :e LIMIT 1");
         $adminStmt->execute([':e' => $email]);
         $admin = $adminStmt->fetch();

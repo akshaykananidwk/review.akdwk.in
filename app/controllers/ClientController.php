@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/captcha_helper.php';
 require_once __DIR__ . '/../services/AkEarnService.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../helpers/session_helper.php';
@@ -58,6 +59,16 @@ final class ClientController
                 'ok' => false,
                 'errors' => ['Too many registration attempts from this network. Please try again later.'],
             ]);
+            return;
+        }
+
+        // Bot protection. Checked before any other validation so an
+        // automated script learns nothing about which fields exist or
+        // which email addresses are already taken.
+        $captchaError = captchaValidateSubmission(CaptchaService::FORM_REGISTER, captchaEnabled($pdo));
+        if ($captchaError !== '') {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'errors' => [$captchaError]]);
             return;
         }
 

@@ -8,6 +8,7 @@ require_once __DIR__ . '/../helpers/csrf_helper.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../helpers/audit_helper.php';
 require_once __DIR__ . '/../helpers/rate_limit_helper.php';
+require_once __DIR__ . '/../helpers/captcha_helper.php';
 require_once __DIR__ . '/../services/WhatsAppService.php';
 
 /**
@@ -54,6 +55,16 @@ final class PasswordResetController
 
         if (!csrfValidateToken((string)($_POST['csrf_token'] ?? ''))) {
             $error = 'Security token invalid. Please retry.';
+            require __DIR__ . '/../views/auth/forgot_password.php';
+            return;
+        }
+
+        // Bot protection before anything is looked up, so a script
+        // cannot use this form to discover which emails are registered
+        // or to make us send WhatsApp messages on its behalf.
+        $captchaError = captchaValidateSubmission(CaptchaService::FORM_FORGOT, captchaEnabled(getPDO()));
+        if ($captchaError !== '') {
+            $error = $captchaError;
             require __DIR__ . '/../views/auth/forgot_password.php';
             return;
         }
@@ -204,6 +215,16 @@ final class PasswordResetController
 
         if (!csrfValidateToken((string)($_POST['csrf_token'] ?? ''))) {
             $error = 'Security token invalid. Please retry.';
+            require __DIR__ . '/../views/auth/forgot_password.php';
+            return;
+        }
+
+        // The OTP step is the one a script would grind: six digits is a
+        // million guesses, and the rate limiter alone only slows that
+        // down. The captcha makes each guess cost a human action.
+        $captchaError = captchaValidateSubmission(CaptchaService::FORM_RESET, captchaEnabled(getPDO()));
+        if ($captchaError !== '') {
+            $error = $captchaError;
             require __DIR__ . '/../views/auth/forgot_password.php';
             return;
         }
