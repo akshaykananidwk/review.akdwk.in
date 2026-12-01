@@ -16,8 +16,12 @@ $pages = [
     ['loc' => APP_URL . '/', 'priority' => '1.0', 'changefreq' => 'daily'],
     ['loc' => APP_URL . '/register.php', 'priority' => '0.9', 'changefreq' => 'weekly'],
     ['loc' => APP_URL . '/demo.php', 'priority' => '0.7', 'changefreq' => 'monthly'],
-    ['loc' => APP_URL . '/login.php', 'priority' => '0.3', 'changefreq' => 'monthly'],
+    ['loc' => APP_URL . '/privacy.php', 'priority' => '0.3', 'changefreq' => 'yearly'],
+    ['loc' => APP_URL . '/terms.php', 'priority' => '0.3', 'changefreq' => 'yearly'],
 ];
+// login.php is deliberately absent: it carries noindex, and listing a
+// page in the sitemap that tells robots not to index it is a coverage
+// warning in Search Console for no benefit.
 
 $lastMod = date('Y-m-d');
 

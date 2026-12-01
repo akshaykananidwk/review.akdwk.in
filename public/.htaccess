@@ -1,9 +1,110 @@
 Options -Indexes
 
-<FilesMatch "^(config\.php|database\.php|\.env)$">
+# ---------------------------------------------------------------------
+# Force HTTPS
+#
+# http:// currently answers 200 instead of redirecting, so a visitor who
+# types the bare domain, or follows an old http link, sends their
+# password in clear text. Redirect first, before anything else runs.
+#
+# The HTTP_X_FORWARDED_PROTO test is there for the case where Apache sits
+# behind a proxy or CDN that terminates TLS: without it the rule would
+# loop forever.
+# ---------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+# ---------------------------------------------------------------------
+# Security headers
+# ---------------------------------------------------------------------
+<IfModule mod_headers.c>
+  # Tell browsers to use HTTPS for a year, even if the user types http.
+  # Only sent over HTTPS, as the spec requires.
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" "expr=%{HTTPS} == 'on'"
+
+  # Stop a browser guessing a file is something other than what we said.
+  Header always set X-Content-Type-Options "nosniff"
+
+  # Do not let the site be framed, which defeats clickjacking.
+  Header always set X-Frame-Options "SAMEORIGIN"
+
+  # Send the origin, not the full path, to other sites.
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+  # Features this site has no use for.
+  Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(self), interest-cohort=()"
+
+  # Pages that carry personal data are already marked no-store by PHP's
+  # own session cache limiter, which only fires on pages that start a
+  # session. A blanket no-store here would also cover the public
+  # marketing pages and cost a round trip on every repeat visit, so it
+  # is deliberately left to PHP.
+</IfModule>
+
+# ---------------------------------------------------------------------
+# Custom error pages
+# ---------------------------------------------------------------------
+ErrorDocument 404 /404.php
+
+# ---------------------------------------------------------------------
+# Protect configuration and dotfiles
+# ---------------------------------------------------------------------
+<FilesMatch "^(config\.php|database\.php|ak_earn\.php|\.env|\.env\..*|composer\.(json|lock)|.*\.sql|.*\.md)$">
   Require all denied
 </FilesMatch>
 
-# Prevent script execution in uploads QR folder (Apache)
-RewriteEngine On
-RewriteRule ^uploads/qr/.*\.(php|php5|phtml|phar)$ - [F,L,NC]
+# Deliberately NOT a blanket "deny every dotfile" rule. Let's Encrypt
+# renews the certificate through /.well-known/acme-challenge/, and
+# locking that path out silently breaks HTTPS renewal months later —
+# which would undo the redirect above. Apache already denies .ht* files
+# itself; the paths that actually matter are blocked explicitly.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^\.git(/|$) - [F,L]
+  RewriteRule ^\.env - [F,L]
+</IfModule>
+
+# ---------------------------------------------------------------------
+# Uploads are data, never code
+# ---------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^uploads/.*\.(php|php[0-9]?|phtml|phar|pl|py|cgi|sh)$ - [F,L,NC]
+</IfModule>
+
+# ---------------------------------------------------------------------
+# Caching and compression for static assets
+#
+# Page speed: these files never change without their name changing, so a
+# long cache costs nothing and saves a round trip on every repeat visit.
+# ---------------------------------------------------------------------
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml
+  AddOutputFilterByType DEFLATE application/javascript application/json
+  AddOutputFilterByType DEFLATE application/xml application/rss+xml
+  AddOutputFilterByType DEFLATE image/svg+xml
+</IfModule>
+
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType image/png "access plus 1 year"
+  ExpiresByType image/webp "access plus 1 year"
+  ExpiresByType image/jpeg "access plus 1 year"
+  ExpiresByType image/svg+xml "access plus 1 year"
+  ExpiresByType image/x-icon "access plus 1 year"
+  ExpiresByType text/css "access plus 1 month"
+  ExpiresByType application/javascript "access plus 1 month"
+  ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType application/manifest+json "access plus 1 week"
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+  AddType image/webp .webp
+  AddType image/avif .avif
+</IfModule>

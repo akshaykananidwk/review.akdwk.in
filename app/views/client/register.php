@@ -1,9 +1,17 @@
+<?php
+// Per-page SEO. Defined before the head partial reads them.
+$metaTitle = "Register your business";
+$metaDescription = "Create your Krishna Review System account and get a print-ready Google review QR standee in minutes.";
+$metaCanonical = APP_URL . "/register.php";
+$metaNoindex = false;
+?>
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>Krishna Review System - Client Registration</title>
+  <?php require __DIR__ . '/../partials/public_head.php'; ?>
   <style>
     :root{--peacock:#005f8f;--deepyellow:#f4b400;--gold:#d4af37;--bg:#f7f8fc;}
     *{box-sizing:border-box} body{margin:0;background:linear-gradient(180deg,#f7f8fc,#eef2ff);font-family:Segoe UI,Arial,sans-serif}
@@ -26,13 +34,13 @@
        referral survives even if the cookie is blocked. -->
   <form id="registerForm" method="post" data-ak-form>
     <div class="grid g2">
-      <div><label>Business Name *</label><input name="business_name" required></div>
-      <div><label>Owner Name</label><input name="owner_name"></div>
-      <div><label>Email *</label><input type="email" name="email" required></div>
-      <div><label>Password *</label><input type="password" name="password" required></div>
-      <div><label>Mobile *</label><input name="mobile" required></div>
+      <div><label>Business Name *</label><input name="business_name" required maxlength="180" autocomplete="organization"></div>
+      <div><label>Owner Name</label><input name="owner_name" maxlength="120" autocomplete="name"></div>
+      <div><label>Email *</label><input type="email" name="email" required maxlength="190" autocomplete="email" inputmode="email"></div>
+      <div><label>Password *</label><input type="password" name="password" required minlength="8" maxlength="200" autocomplete="new-password" aria-describedby="pwHint"></div>
+      <div><label>Mobile *</label><input type="tel" name="mobile" required inputmode="numeric" autocomplete="tel" pattern="[0-9+\- ]{10,18}" maxlength="18" placeholder="10-digit mobile number" title="Enter a 10-digit mobile number"></div>
       <div><label>Category *</label><select name="category_id" required><option value="">Select Category</option><?php foreach ($categories as $cat): ?><option value="<?= (int)$cat['id'] ?>"><?= htmlspecialchars($cat['category_name']) ?></option><?php endforeach; ?></select></div>
-      <div><label>City / Village *</label><input name="city" required placeholder="e.g. Dwarka, Khambhalia"></div>
+      <div><label>City / Village *</label><input name="city" required maxlength="100" autocomplete="address-level2" placeholder="e.g. Dwarka, Khambhalia"></div>
       <div><label>District *</label>
         <select name="district" required>
           <option value="">Select District</option>
@@ -51,10 +59,10 @@
         </select>
       </div>
     </div>
-    <div style="margin-top:10px"><label>Address *</label><textarea name="address" required></textarea></div>
+    <div style="margin-top:10px"><label>Address *</label><textarea name="address" required maxlength="1000" autocomplete="street-address"></textarea></div>
     <div style="margin-top:10px">
       <label>Google Place ID *</label>
-      <input name="google_place_id" required>
+      <input name="google_place_id" required maxlength="255">
       <div style="margin-top:6px;font-size:.85rem">
         <a href="https://developers.google.com/maps/documentation/places/web-service/place-id#find-id" target="_blank" rel="noopener">Find your Google Place ID here</a>
       </div>
@@ -85,7 +93,7 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();msg.innerHTML='';qr
     if(!r.ok){msg.innerHTML=`<div class="err"><ul>${(r.errors||['Failed']).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;}
     else{msg.innerHTML=`<div class="ok">${esc(r.message||'Success')}</div>`;
       if(r.redirect){ window.location.href=r.redirect; return; }
-      qr.style.display='block';qr.innerHTML=`<h3 style="margin:0;color:#0b1f4d">Your QR Code</h3><img src="${esc(r.data.qr_image_url)}" alt="QR"><p style="word-break:break-all"><strong>Public URL:</strong><br>${esc(r.data.public_review_url)}</p><p><a href="${esc(r.data.qr_image_url)}" download>Download QR</a> | <a href="${esc(r.data.standee_image_url||'#')}" download>Download Print Standee</a></p>`;form.reset();}
+      qr.style.display='block';qr.innerHTML=`<h3 style="margin:0;color:#0b1f4d">Your QR Code</h3><img src="${esc(r.data.qr_image_url)}" alt="Your new Google review QR code"><p style="word-break:break-all"><strong>Public URL:</strong><br>${esc(r.data.public_review_url)}</p><p><a href="${esc(r.data.qr_image_url)}" download>Download QR</a> | <a href="${esc(r.data.standee_image_url||'#')}" download>Download Print Standee</a></p>`;form.reset();}
   }catch(err){msg.innerHTML='<div class="err">'+esc(err?.message||'Network/server error.')+'</div>';}
   // A challenge is single-use, so whatever the outcome the code on
   // screen is now dead. Without this the visitor retypes the same
@@ -123,5 +131,6 @@ categorySelect.addEventListener('change', loadFacilitiesByCategory);
 loadFacilitiesByCategory();
 </script>
 <?php require __DIR__ . '/../partials/ak_connect_tag.php'; ?>
+<?php require __DIR__ . '/../partials/cookie_banner.php'; ?>
 </body>
 </html>

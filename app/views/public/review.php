@@ -57,9 +57,9 @@
 
   <div id="feedbackBox" class="box">
     <h3 style="margin:0;color:#0b1f4d">Help us improve</h3>
-    <label>Name (optional)</label><input id="fbName">
-    <label>Mobile (optional)</label><input id="fbMobile">
-    <label>Your feedback *</label><textarea id="fbText"></textarea>
+    <label for="fbName">Name (optional)</label><input id="fbName" name="fbName" type="text" maxlength="120" autocomplete="name">
+    <label for="fbMobile">Mobile (optional)</label><input id="fbMobile" name="fbMobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="18" pattern="[0-9+\- ]{10,18}">
+    <label for="fbText">Your feedback *</label><textarea id="fbText" name="fbText" maxlength="2000" required aria-required="true"></textarea>
     <button class="btn" id="submitFeedbackBtn">Submit Feedback</button>
   </div>
 

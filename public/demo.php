@@ -17,12 +17,20 @@ $demoReviews = [
 ];
 $demoBusiness = 'Sunshine Coffee House';
 ?>
+<?php
+// Per-page SEO. Defined before the head partial reads them.
+$metaTitle = "Live demo";
+$metaDescription = "See exactly what your customer sees when they scan your Google review QR standee.";
+$metaCanonical = APP_URL . "/demo.php";
+$metaNoindex = false;
+?>
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>Try Demo - <?= htmlspecialchars($systemName) ?></title>
+  <?php require __DIR__ . '/../app/views/partials/public_head.php'; ?>
   <style>
     :root{--peacock:#005f8f;--peacock-dark:#004367;--deepyellow:#f4b400;--gold:#d4af37;--ink:#0f172a;--muted:#475569}
     *{box-sizing:border-box}
@@ -160,5 +168,6 @@ function escapeHtml(s){
 </script>
 
 <?php require __DIR__ . '/../app/views/partials/ak_connect_tag.php'; ?>
+<?php require __DIR__ . '/../app/views/partials/cookie_banner.php'; ?>
 </body>
 </html>

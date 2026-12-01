@@ -35,6 +35,23 @@ require __DIR__ . '/partials/layout_head.php';
       <div><label>Price per Review (credits)</label><input type="number" min="1" step="1" name="price_per_review" value="<?= (int)$pricePerReview ?>" required></div>
       <div><label>Sign-up Bonus Amount (credits)</label><input type="number" min="0" step="1" name="signup_bonus_amount" value="<?= (int)$signupBonusAmount ?>"><div style="font-size:.78rem;color:#475569;margin-top:4px">New businesses are auto-credited this amount on registration. Set to 0 to disable.</div></div>
             <div style="grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:12px;margin-top:4px">
+        <label style="font-size:1rem">⚖️ Legal &amp; Company Details</label>
+        <div class="hint" style="margin-bottom:8px">Shown on the <a href="<?= APP_URL ?>/privacy.php" target="_blank">Privacy Policy</a> and <a href="<?= APP_URL ?>/terms.php" target="_blank">Terms</a> pages. Both pages display a warning banner until these are filled in — a policy with no legal entity or contact address is not valid.</div>
+      </div>
+      <div><label>Legal entity name</label><input name="legal_company_name" value="<?= htmlspecialchars($legalCompanyName ?? '') ?>" placeholder="e.g. Varni Enterprise"><div class="hint">The registered business or proprietor name that operates this service.</div></div>
+      <div><label>Contact email for privacy requests</label><input type="email" name="legal_contact_email" value="<?= htmlspecialchars($legalContactEmail ?? '') ?>" placeholder="support@yourdomain.in"><div class="hint">Where data-deletion and privacy requests arrive. Must be a working inbox.</div></div>
+      <div style="grid-column:1/-1"><label>Registered address</label><textarea name="legal_address" rows="2" placeholder="Street, City, District, State, PIN"><?= htmlspecialchars($legalAddress ?? '') ?></textarea></div>
+      <div><label>Jurisdiction for disputes</label><input name="legal_jurisdiction" value="<?= htmlspecialchars($legalJurisdiction ?? 'Gujarat, India') ?>"><div class="hint">Named in the Terms, e.g. "Jamnagar, Gujarat, India".</div></div>
+
+      <div style="grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:12px;margin-top:4px">
+        <label style="font-size:1rem">📈 Analytics &amp; Social Preview</label>
+        <div class="hint" style="margin-bottom:8px">Leave blank and no third-party script is loaded at all. Google Analytics only writes cookies after a visitor accepts them on the cookie banner.</div>
+      </div>
+      <div><label>Google Analytics 4 Measurement ID</label><input name="ga4_measurement_id" value="<?= htmlspecialchars($ga4MeasurementId ?? '') ?>" placeholder="G-XXXXXXXXXX"><div class="hint">From Google Analytics → Admin → Data Streams. Must look like <code>G-XXXXXXXXXX</code>.</div></div>
+      <div><label>Google Search Console verification code</label><input name="google_site_verification" value="<?= htmlspecialchars($googleSiteVerification ?? '') ?>" placeholder="paste only the content value"><div class="hint">Choose the <strong>HTML tag</strong> method in Search Console and paste only the <code>content="..."</code> value here — not the whole tag.</div></div>
+      <div style="grid-column:1/-1"><label>Social preview image (optional)</label><input name="seo_social_image" value="<?= htmlspecialchars($seoSocialImage ?? '') ?>" placeholder="leave blank to use the built-in card"><div class="hint">Shown when the site is shared on WhatsApp, Facebook or LinkedIn. Blank uses <a href="<?= APP_URL ?>/assets/og-default.png" target="_blank">the built-in 1200×630 card</a>. Use a full URL or a path like <code>uploads/social.png</code>.</div></div>
+
+      <div style="grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:12px;margin-top:4px">
         <label style="font-size:1rem">🤖 Bot &amp; Spam Protection</label>
         <div class="hint" style="margin-bottom:8px">Two invisible checks (a hidden honeypot field and a minimum form-fill time) always run on login, registration and password reset — they cost a real visitor nothing. The settings below control only the <strong>visible</strong> security code.</div>
       </div>
@@ -70,7 +87,7 @@ require __DIR__ . '/partials/layout_head.php';
       <div>
         <label>Global Logo Upload</label>
         <input type="file" name="global_logo" accept=".png,.jpg,.jpeg,.webp">
-        <?php if ($globalLogoPath !== ''): ?><div style="margin-top:8px"><img src="<?= APP_URL . '/' . htmlspecialchars($globalLogoPath) ?>" alt="Logo" style="max-height:60px"></div><?php endif; ?>
+        <?php if ($globalLogoPath !== ''): ?><div style="margin-top:8px"><img src="<?= APP_URL . '/' . htmlspecialchars($globalLogoPath) ?>" alt="Current site logo" style="max-height:60px"></div><?php endif; ?>
       </div>
     </div>
     <div class="grid" style="margin-top:8px">
@@ -249,7 +266,7 @@ require __DIR__ . '/partials/layout_head.php';
           <tr><td colspan="4">No sliders uploaded yet.</td></tr>
         <?php else: foreach ($sliders as $s): ?>
           <tr>
-            <td><img src="<?= APP_URL . '/' . htmlspecialchars($s['image_path']) ?>" alt="Slider" style="max-height:80px"></td>
+            <td><img src="<?= APP_URL . '/' . htmlspecialchars($s['image_path']) ?>" alt="Homepage slider image preview" style="max-height:80px"></td>
             <td><?= (int)$s['sort_order'] ?></td>
             <td><?= htmlspecialchars((string)$s['created_at']) ?></td>
             <td>

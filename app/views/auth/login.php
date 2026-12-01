@@ -1,9 +1,17 @@
+<?php
+// Per-page SEO. Defined before the head partial reads them.
+$metaTitle = "Sign in";
+$metaDescription = "Sign in to your Krishna Review System account to manage your QR standee, wallet and reviews.";
+$metaCanonical = APP_URL . "/login.php";
+$metaNoindex = true;
+?>
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>Krishna Review System - Unified Login</title>
+  <?php require __DIR__ . '/../partials/public_head.php'; ?>
   <style>
     :root{--peacock:#005f8f;--deepyellow:#f4b400;--gold:#d4af37}*{box-sizing:border-box}
     body{margin:0;background:linear-gradient(180deg,#f7f8fc,#eef2ff);font-family:Segoe UI,Arial,sans-serif}
@@ -22,8 +30,8 @@
   <p style="margin:6px 0 14px;color:#475569">Use your email and password. You will be redirected to Admin or Client dashboard automatically.</p>
   <?php if (!empty($error)): ?><div class="err"><?= htmlspecialchars($error) ?></div><?php endif; ?>
   <form method="post">
-    <label>Email</label><input type="email" name="email" required>
-    <label>Password</label><input type="password" name="password" required>
+    <label>Email</label><input type="email" name="email" required maxlength="190" autocomplete="username" inputmode="email">
+    <label>Password</label><input type="password" name="password" required autocomplete="current-password">
     <a class="forgot" href="<?= APP_URL ?>/forgot_password.php">Forgot Password?</a>
     <?php if (!empty($showCaptcha)): ?>
       <?= captchaWidget(CaptchaService::FORM_LOGIN, 'Security check — type the code shown') ?>
@@ -35,5 +43,6 @@
   <a class="btn-link" href="<?= APP_URL ?>/forgot_password.php" style="margin-top:8px">Reset Password via WhatsApp</a>
 </div></div>
 <?php require __DIR__ . '/../partials/ak_connect_tag.php'; ?>
+<?php require __DIR__ . '/../partials/cookie_banner.php'; ?>
 </body>
 </html>

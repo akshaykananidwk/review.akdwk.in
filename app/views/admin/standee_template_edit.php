@@ -118,7 +118,7 @@ if (!preg_match('/^#[0-9a-fA-F]{6}$/', $bnColor)) {
   <div class="editor-wrap">
     <div class="stage-card">
       <div class="stage" id="stage">
-        <img id="bg" src="<?= APP_URL ?>/<?= htmlspecialchars($imgPath) ?>" alt="" draggable="false">
+        <img id="bg" src="<?= APP_URL ?>/<?= htmlspecialchars($imgPath) ?>" alt="Standee background being edited" draggable="false">
         <div class="qr-box" id="qrBox">
           <span class="label" id="qrLabel">QR</span>
           <span class="qr-handle tl" data-handle="tl"></span>

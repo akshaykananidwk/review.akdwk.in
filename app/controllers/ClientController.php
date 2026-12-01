@@ -88,7 +88,25 @@ final class ClientController
         if ($businessName === '') $errors[] = 'Business Name is required.';
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Valid email is required.';
         if (strlen($password) < 8) $errors[] = 'Password must be at least 8 characters.';
-        if ($mobile === '') $errors[] = 'Mobile number is required.';
+        // Only checked for emptiness before, so "abc" reached the database
+        // and then the WhatsApp gateway. The gateway's own rule is 10-15
+        // digits, so match it here rather than discovering it at send time.
+        $mobileDigits = preg_replace('/\D+/', '', $mobile) ?? '';
+        if ($mobile === '') {
+            $errors[] = 'Mobile number is required.';
+        } elseif (strlen($mobileDigits) < 10 || strlen($mobileDigits) > 15) {
+            $errors[] = 'Enter a valid mobile number (10 digits, or with country code).';
+        }
+
+        // Lengths match the column widths, so an over-long value is a clear
+        // message instead of a silent truncation or a database error.
+        if (mb_strlen($businessName) > 180) $errors[] = 'Business Name is too long (maximum 180 characters).';
+        if (mb_strlen($ownerName) > 120)    $errors[] = 'Owner Name is too long (maximum 120 characters).';
+        if (mb_strlen($email) > 190)        $errors[] = 'Email is too long (maximum 190 characters).';
+        if (mb_strlen($address) > 1000)     $errors[] = 'Address is too long (maximum 1000 characters).';
+        if (mb_strlen($city) > 100)         $errors[] = 'City / Village is too long.';
+        if (mb_strlen($googlePlaceId) > 255) $errors[] = 'Google Place ID is too long.';
+        if (strlen($password) > 200)        $errors[] = 'Password is too long (maximum 200 characters).';
         if ($address === '') $errors[] = 'Address is required.';
         if ($city === '') $errors[] = 'City / Village is required.';
         if ($district === '') $errors[] = 'Please select your district.';

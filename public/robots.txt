@@ -2,8 +2,10 @@ User-agent: *
 Allow: /$
 Allow: /index.php
 Allow: /register.php
-Allow: /login.php
 Allow: /demo.php
+Allow: /privacy.php
+Allow: /terms.php
+Allow: /assets/
 Disallow: /super_admin.php
 Disallow: /admin_
 Disallow: /client_
@@ -19,5 +21,11 @@ Disallow: /uploads/
 Disallow: /reset_password.php
 Disallow: /forgot_password.php
 Disallow: /logout.php
+Disallow: /captcha.php
+Disallow: /login.php
+Disallow: /api/
+
+# Courtesy crawl delay for aggressive bots; Google ignores it.
+Crawl-delay: 2
 
 Sitemap: https://review.akdwk.in/sitemap.php

@@ -77,7 +77,7 @@ require __DIR__ . '/partials/layout_head.php';
     <div class="qr-box">
       <h3 style="margin:0 0 8px;color:var(--peacock)">Active QR Code</h3>
       <?php if (!empty($client['qr_image_path'])): ?>
-        <img id="qrImage" src="<?= APP_URL . '/' . htmlspecialchars($client['qr_image_path']) ?>" alt="QR" style="max-width:220px;display:block;margin:0 auto 8px">
+        <img id="qrImage" src="<?= APP_URL . '/' . htmlspecialchars($client['qr_image_path']) ?>" alt="Google review QR code for <?= htmlspecialchars($client['business_name']) ?>" style="max-width:220px;display:block;margin:0 auto 8px">
         <a class="btn" id="downloadQrBtn" href="<?= APP_URL ?>/dashboard_download.php?type=qr">Download QR</a>
         <a class="btn" id="downloadStandeeBtn" href="<?= APP_URL ?>/standee_gallery.php">Choose Standee Design</a>
         <p class="small-note" style="margin-top:10px">Your review link is <strong>permanent</strong> for printed materials. New standee designs reuse this same link.</p>

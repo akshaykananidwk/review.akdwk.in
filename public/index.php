@@ -43,29 +43,14 @@ if (!is_array($howItWorks) || empty($howItWorks)) {
 // ---------------------------------------------------------------------------
 // Live counters from real data.
 // ---------------------------------------------------------------------------
-$todayCount = 0;
-$totalCount = 0;
-try {
-    $todayCount = (int)$pdo->query("
-        SELECT COUNT(*) c FROM review_sessions
-        WHERE customer_rating IN (4,5)
-          AND flow_type = 'google_redirect'
-          AND DATE(created_at) = CURDATE()
-    ")->fetch()['c'];
-    $totalCount = (int)$pdo->query("
-        SELECT COUNT(*) c FROM review_sessions
-        WHERE customer_rating IN (4,5) AND flow_type = 'google_redirect'
-    ")->fetch()['c'];
-} catch (Throwable) {
-    // Schema may not be ready in fresh installs; fallback to zero.
-}
-$totalCount += max(0, $counterOffset);
-$activeBusinesses = 0;
-try {
-    $activeBusinesses = (int)$pdo->query("SELECT COUNT(*) c FROM clients WHERE is_active = 1")->fetch()['c'];
-} catch (Throwable) {
-    $activeBusinesses = 0;
-}
+// Counters come from a 10-minute cache: these are COUNT(*) over a table
+// that grows with every QR scan, and running them in front of the
+// visitor made time-to-first-byte climb as the product succeeded.
+require_once __DIR__ . '/../app/helpers/landing_cache_helper.php';
+$counters = landingCounters($pdo);
+$todayCount = $counters['today'];
+$totalCount = $counters['total'] + max(0, $counterOffset);
+$activeBusinesses = $counters['businesses'];
 
 // ---------------------------------------------------------------------------
 // Pricing plans (active only) — used for landing pricing section.
@@ -165,7 +150,16 @@ if (!is_array($faqs) || $faqs === []) {
 }
 
 $canonicalUrl = APP_URL . '/';
-$ogImage = $globalLogoPath !== '' ? APP_URL . '/' . $globalLogoPath : '';
+// A logo is square and crops badly in a link preview, so the purpose-
+// built 1200x630 card is the default. An uploaded logo is only used if
+// someone deliberately sets it as the social image.
+$ogImage = APP_URL . '/assets/og-default.png';
+$socialOverride = trim((string)getSystemSetting($pdo, 'seo_social_image', ''));
+if ($socialOverride !== '') {
+    $ogImage = preg_match('#^https?://#i', $socialOverride)
+        ? $socialOverride
+        : APP_URL . '/' . ltrim($socialOverride, '/');
+}
 
 $jsonLd = [
     [
@@ -222,6 +216,8 @@ $jsonLd = [
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="<?= htmlspecialchars($canonicalUrl) ?>">
   <meta name="theme-color" content="#005f8f">
+  <?php require __DIR__ . '/../app/views/partials/icons_head.php'; ?>
+  <?php require __DIR__ . '/../app/views/partials/analytics_head.php'; ?>
   <meta name="geo.region" content="IN-GJ">
   <meta name="geo.placename" content="Devbhumi Dwarka, Gujarat, India">
   <!-- Open Graph / social sharing -->
@@ -341,7 +337,7 @@ $jsonLd = [
     .testimonials-grid{display:grid;gap:18px;grid-template-columns:1fr}
     @media(min-width:760px){.testimonials-grid{grid-template-columns:repeat(3,1fr)}}
     .quote-card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:24px;position:relative}
-    .quote-card .stars{color:var(--deepyellow);font-size:1.05rem;letter-spacing:2px;margin-bottom:10px}
+    .quote-card .stars{color:#d97706;font-size:1.05rem;letter-spacing:2px;margin-bottom:10px}
     .quote-card p{margin:0 0 16px;color:var(--ink);font-size:.97rem;line-height:1.6}
     .quote-card .who{display:flex;align-items:center;gap:12px;border-top:1px solid #f1f5f9;padding-top:14px}
     .quote-card .avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--peacock),var(--peacock-dark));color:#fff;display:grid;place-items:center;font-weight:800}
@@ -375,7 +371,7 @@ $jsonLd = [
     footer h4{color:#fff;margin:0 0 10px;font-size:1rem}
     footer a{color:#cbd5e1;text-decoration:none;display:block;padding:4px 0;font-size:.92rem}
     footer a:hover{color:var(--deepyellow)}
-    .copy{border-top:1px solid #1e293b;padding-top:18px;text-align:center;color:#64748b;font-size:.85rem}
+    .copy{border-top:1px solid #1e293b;padding-top:18px;text-align:center;color:#94a3b8;font-size:.85rem}
   </style>
 </head>
 <body>
@@ -577,7 +573,7 @@ $jsonLd = [
         $initial = strtoupper(substr(trim($name) !== '' ? $name : ($biz !== '' ? $biz : 'C'), 0, 1));
       ?>
         <div class="quote-card">
-          <div class="stars"><?= str_repeat('★', $rating) ?><?= str_repeat('☆', 5 - $rating) ?></div>
+          <div class="stars" role="img" aria-label="<?= (int)$rating ?> out of 5 stars"><span aria-hidden="true"><?= str_repeat('★', $rating) ?><?= str_repeat('☆', 5 - $rating) ?></span></div>
           <p>"<?= htmlspecialchars($quote) ?>"</p>
           <div class="who">
             <div class="avatar"><?= htmlspecialchars($initial) ?></div>
@@ -653,7 +649,13 @@ $jsonLd = [
         <?php endif; ?>
       </div>
     </div>
-    <div class="copy">&copy; <?= date('Y') ?> <?= htmlspecialchars($systemName) ?>. All rights reserved.</div>
+    <div class="copy">
+      &copy; <?= date('Y') ?> <?= htmlspecialchars($systemName) ?>. All rights reserved.
+      <span style="display:inline-block;margin-left:6px">
+        <a href="<?= APP_URL ?>/privacy.php" style="display:inline;padding:0 8px">Privacy Policy</a>
+        <a href="<?= APP_URL ?>/terms.php" style="display:inline;padding:0 8px">Terms &amp; Conditions</a>
+      </span>
+    </div>
   </div>
 </footer>
 
@@ -685,6 +687,7 @@ $jsonLd = [
   els.forEach(function(el){ observer.observe(el); });
 })();
 </script>
+<?php require __DIR__ . '/../app/views/partials/cookie_banner.php'; ?>
 <?php require __DIR__ . '/../app/views/partials/ak_connect_tag.php'; ?>
 </body>
 </html>

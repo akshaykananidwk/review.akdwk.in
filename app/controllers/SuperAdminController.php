@@ -1094,6 +1094,32 @@ final class SuperAdminController
                 upsertSystemSetting($pdo, 'captcha_enabled', (string)$captchaEnabled, 'bool', $adminId);
                 upsertSystemSetting($pdo, 'captcha_login_mode', $captchaLoginMode, 'string', $adminId);
                 upsertSystemSetting($pdo, 'captcha_login_failures_before', (string)$captchaFailuresBefore, 'int', $adminId);
+
+                // Legal & company details — required on the Privacy and
+                // Terms pages, which say so plainly while they are blank.
+                foreach (['legal_company_name', 'legal_contact_email', 'legal_address', 'legal_jurisdiction'] as $legalKey) {
+                    if (array_key_exists($legalKey, $_POST)) {
+                        $legalVal = trim((string)$_POST[$legalKey]);
+                        if ($legalKey === 'legal_contact_email' && $legalVal !== ''
+                            && !filter_var($legalVal, FILTER_VALIDATE_EMAIL)) {
+                            continue;   // keep the old value rather than publish a broken address
+                        }
+                        upsertSystemSetting($pdo, $legalKey, substr($legalVal, 0, 500), 'string', $adminId);
+                    }
+                }
+
+                // Analytics. Both validated to their documented shape so a
+                // stray paste cannot end up inside a <script> tag.
+                $ga4 = trim((string)($_POST['ga4_measurement_id'] ?? ''));
+                if ($ga4 === '' || preg_match('/^G-[A-Z0-9]{4,20}$/i', $ga4)) {
+                    upsertSystemSetting($pdo, 'ga4_measurement_id', strtoupper($ga4), 'string', $adminId);
+                }
+                $gsc = trim((string)($_POST['google_site_verification'] ?? ''));
+                if ($gsc === '' || preg_match('/^[A-Za-z0-9_\-]{10,100}$/', $gsc)) {
+                    upsertSystemSetting($pdo, 'google_site_verification', $gsc, 'string', $adminId);
+                }
+                $socialImg = trim((string)($_POST['seo_social_image'] ?? ''));
+                upsertSystemSetting($pdo, 'seo_social_image', substr($socialImg, 0, 300), 'string', $adminId);
                 upsertSystemSetting($pdo, 'default_welcome_standee_template_id', (string)$defaultWelcomeStandeeTpl, 'int', $adminId);
                 upsertSystemSetting($pdo, 'review_invite_message_template', $reviewInviteTpl, 'string', $adminId);
                 upsertSystemSetting($pdo, 'homepage_how_it_works', json_encode($howSteps, JSON_UNESCAPED_SLASHES), 'json', $adminId);
@@ -1259,6 +1285,13 @@ final class SuperAdminController
         $captchaEnabled = (int)getSystemSetting($pdo, 'captcha_enabled', '1') === 1;
         $captchaLoginMode = (string)getSystemSetting($pdo, 'captcha_login_mode', 'after_failures');
         $captchaFailuresBefore = max(1, (int)getSystemSetting($pdo, 'captcha_login_failures_before', '2'));
+        $legalCompanyName = (string)getSystemSetting($pdo, 'legal_company_name', '');
+        $legalContactEmail = (string)getSystemSetting($pdo, 'legal_contact_email', '');
+        $legalAddress = (string)getSystemSetting($pdo, 'legal_address', '');
+        $legalJurisdiction = (string)getSystemSetting($pdo, 'legal_jurisdiction', 'Gujarat, India');
+        $ga4MeasurementId = (string)getSystemSetting($pdo, 'ga4_measurement_id', '');
+        $googleSiteVerification = (string)getSystemSetting($pdo, 'google_site_verification', '');
+        $seoSocialImage = (string)getSystemSetting($pdo, 'seo_social_image', '');
         $defaultStandeeTemplateId = (int)getSystemSetting($pdo, 'default_welcome_standee_template_id', '0');
         $reviewInviteMessageTemplate = getSystemSetting(
             $pdo,

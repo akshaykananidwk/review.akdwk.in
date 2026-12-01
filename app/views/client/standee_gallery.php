@@ -43,7 +43,7 @@ require __DIR__ . '/partials/layout_head.php';
         <?php foreach ($templates as $idx => $t): ?>
           <label class="design-card<?= $idx === 0 ? ' selected' : '' ?>" data-id="<?= (int)$t['id'] ?>">
             <input type="radio" name="template_id" value="<?= (int)$t['id'] ?>" <?= $idx === 0 ? 'checked' : '' ?>>
-            <img src="<?= APP_URL ?>/<?= htmlspecialchars((string)$t['image_path']) ?>" alt="">
+            <img src="<?= APP_URL ?>/<?= htmlspecialchars((string)$t['image_path']) ?>" alt="Standee design: <?= htmlspecialchars((string)($t['name'] ?? 'untitled')) ?>" loading="lazy">
             <div class="cap">
               <?= $t['title'] !== null && $t['title'] !== '' ? htmlspecialchars((string)$t['title']) : 'Template #' . (int)$t['id'] ?>
             </div>

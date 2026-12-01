@@ -70,7 +70,7 @@ require __DIR__ . '/partials/layout_head.php';
         ?>
         <div class="tpl-card">
           <div class="tpl-thumb">
-            <img src="<?= APP_URL ?>/<?= htmlspecialchars($imgPath) ?>" alt="">
+            <img src="<?= APP_URL ?>/<?= htmlspecialchars($imgPath) ?>" alt="Preview of standee template <?= htmlspecialchars((string)($t['name'] ?? '')) ?>" loading="lazy">
             <?php if ($boxStyle !== ''): ?>
               <div class="qr-marker" style="<?= $boxStyle ?>"></div>
             <?php endif; ?>
