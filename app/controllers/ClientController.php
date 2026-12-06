@@ -20,6 +20,10 @@ final class ClientController
 {
     public function registerForm(): void
     {
+        // The session must exist BEFORE any output: the bot-protection
+        // hidden fields are signed per session, and a view cannot start
+        // one once the HTML head has already been sent.
+        secureSessionStart();
         $pdo = getPDO();
         $categories = $pdo->query("SELECT id, category_name FROM business_categories WHERE is_active = 1 ORDER BY category_name")->fetchAll();
         if ($this->hasFacilitiesCategoryColumn($pdo)) {
@@ -42,6 +46,9 @@ final class ClientController
 
     public function registerSubmitAjax(): void
     {
+        // Same session the form was rendered under, so the signature and
+        // the captcha challenge are both found.
+        secureSessionStart();
         header('Content-Type: application/json');
         $pdo = getPDO();
 

@@ -194,20 +194,37 @@ function captchaValidateSubmission(string $form, bool $expectCaptcha): string
 }
 
 /**
- * Signed so the browser cannot back-date the form to defeat the
- * minimum-fill-time check. Keyed to the session, so a timestamp minted
- * in one session is useless in another.
+ * Signed so the browser cannot back-date the form and defeat the
+ * minimum-fill-time check.
+ *
+ * Deliberately NOT bound to session_id(). It was, and that broke
+ * registration completely: registerForm() rendered the page without a
+ * session, so the signature was minted over an empty session id, while
+ * the POST — which did have one by then — recomputed it over a real id
+ * and rejected every legitimate sign-up with "Your session expired".
+ *
+ * Session binding is not lost by this: the captcha answer itself is
+ * hashed with session_id() in CaptchaService, so a challenge still
+ * cannot be carried from one session to another. This signature only
+ * has to prove the server minted the timestamp, and the server-side key
+ * below does that on its own.
  */
 function captchaSignTimestamp(string $form, string $issued): string
 {
-    $key = captchaSigningKey();
-    return hash_hmac('sha256', $form . '|' . $issued . '|' . session_id(), $key);
+    return hash_hmac('sha256', $form . '|' . $issued, captchaSigningKey());
 }
 
 /**
- * A per-install key. Derived from values that already exist rather than
- * asking the admin for another secret; falls back to a session-scoped
- * random value so the signature is never computed over a constant.
+ * A stable per-install signing key.
+ *
+ * Kept in system_settings rather than in the session. A session-scoped
+ * key cannot survive a page that renders before its session starts, and
+ * a page that cannot be submitted is a worse failure than any this was
+ * guarding against. It is generated once, on first use.
+ *
+ * The last-resort branch derives a key from values that are already
+ * constant for this install, so the HMAC is never computed over a
+ * literal that an attacker could guess from the source.
  */
 function captchaSigningKey(): string
 {
@@ -215,20 +232,25 @@ function captchaSigningKey(): string
     if ($key !== null) {
         return $key;
     }
-    if (session_status() !== PHP_SESSION_ACTIVE) {
-        require_once __DIR__ . '/session_helper.php';
-        if (function_exists('secureSessionStart')) {
-            secureSessionStart();
+
+    try {
+        require_once __DIR__ . '/../config/database.php';
+        $pdo = getPDO();
+        $stored = trim((string)getSystemSetting($pdo, 'captcha_signing_key', ''));
+        if (strlen($stored) >= 32) {
+            return $key = $stored;
         }
+        $fresh = bin2hex(random_bytes(32));
+        upsertSystemSetting($pdo, 'captcha_signing_key', $fresh, 'string', null);
+        return $key = $fresh;
+    } catch (Throwable) {
+        // Database unreachable. Fall through rather than fail the form.
     }
-    if (empty($_SESSION['_cf_key'])) {
-        try {
-            $_SESSION['_cf_key'] = bin2hex(random_bytes(16));
-        } catch (Throwable) {
-            $_SESSION['_cf_key'] = hash('sha256', session_id() . microtime(true));
-        }
-    }
-    return $key = (string)$_SESSION['_cf_key'];
+
+    $material = (defined('APP_URL') ? APP_URL : '')
+        . '|' . (defined('AK_SITE_KEY') ? AK_SITE_KEY : '')
+        . '|' . __DIR__;
+    return $key = hash('sha256', 'ak-captcha-v1|' . $material);
 }
 
 function captchaLogRejection(string $form, string $reason): void

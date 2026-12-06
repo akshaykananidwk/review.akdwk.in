@@ -258,3 +258,72 @@ TestRunner::ok(
         && !str_contains(TestRunner::source('public/captcha.php'), 'requireClientLogin'),
     'it is a control on the login page itself'
 );
+
+// ---------------------------------------------------------------------
+// 5. The registration outage of 2026-12-06
+//
+// Every sign-up was rejected with "Your session expired". registerForm()
+// rendered the page with no session at all, so the fill-time signature
+// was minted over an empty session id; the POST had a session by then
+// and recomputed a different signature. The form could not be submitted
+// by anyone.
+//
+// Two independent guards, because either alone would have prevented it.
+// ---------------------------------------------------------------------
+$clientCtrl = TestRunner::source('app/controllers/ClientController.php');
+$registerForm = TestRunner::between($clientCtrl, 'public function registerForm(): void', 'public function registerSubmitAjax');
+TestRunner::ok(
+    'the registration form starts its session before any output',
+    str_contains($registerForm, 'secureSessionStart();'),
+    'a view cannot start a session once the HTML head has been sent'
+);
+$registerPost = TestRunner::between($clientCtrl, 'public function registerSubmitAjax(): void', 'captchaValidateSubmission');
+TestRunner::ok(
+    'the registration POST starts the same session before checking',
+    str_contains($registerPost, 'secureSessionStart();'),
+    ''
+);
+
+TestRunner::ok(
+    'the fill-time signature does not depend on the session id',
+    !preg_match('/hash_hmac\([^;]*session_id\(\)/', $helper),
+    'binding it to a session that may not exist yet is what caused the outage'
+);
+TestRunner::ok(
+    'the signing key is stable across requests',
+    str_contains($helper, "getSystemSetting(\$pdo, 'captcha_signing_key', '')")
+        && str_contains($helper, "upsertSystemSetting(\$pdo, 'captcha_signing_key'"),
+    'a session-scoped key cannot survive a page that renders before its session'
+);
+TestRunner::ok(
+    'a database outage still yields a usable key rather than a dead form',
+    (bool)preg_match('/catch \(Throwable\).*?hash\(.sha256., .ak-captcha-v1/s', $helper),
+    'a form nobody can submit is worse than the attack this guards against'
+);
+TestRunner::ok(
+    'the fallback key is never a bare literal from the source',
+    str_contains($helper, 'APP_URL') && str_contains($helper, 'AK_SITE_KEY'),
+    ''
+);
+
+// Behavioural: a signature minted with no session must still verify once
+// a session exists. This is the exact sequence that failed in production.
+$issued = (string)(time() - 6);
+$sigBefore = captchaSignTimestamp(CaptchaService::FORM_REGISTER, $issued);
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    @session_start();
+}
+$sigAfter = captchaSignTimestamp(CaptchaService::FORM_REGISTER, $issued);
+TestRunner::ok(
+    'a signature survives a session appearing between render and submit',
+    hash_equals($sigBefore, $sigAfter),
+    'this is the production failure, reproduced'
+);
+TestRunner::ok(
+    'a signature for one form still does not pass on another',
+    !hash_equals(
+        captchaSignTimestamp(CaptchaService::FORM_LOGIN, $issued),
+        captchaSignTimestamp(CaptchaService::FORM_REGISTER, $issued)
+    ),
+    ''
+);
