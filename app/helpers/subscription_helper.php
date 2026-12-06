@@ -309,6 +309,29 @@ function clientValidityStatus(PDO $pdo, int $clientId): array
     return $cache[$clientId] = $base;
 }
 
+/**
+ * The line a customer reads when they scan a QR belonging to a business
+ * that cannot currently collect reviews.
+ *
+ * Two causes, two messages. Telling an owner who never recharged that
+ * their validity "has expired" sends them looking for a renewal that
+ * never existed, and tells the customer at the counter nothing useful.
+ * Lives here, beside the status it reads, so the wording is testable
+ * without standing up the public review page.
+ */
+function pausedReviewLinkMessage(array $status, string $businessName = ''): string
+{
+    $who = trim($businessName) !== '' ? trim($businessName) : 'This business';
+
+    if (($status['state'] ?? '') === 'none') {
+        return $who . " has not activated their review link yet.\n"
+            . 'Please ask the owner to activate it from their panel.';
+    }
+
+    return $who . " needs to renew their plan, so this review link is paused right now.\n"
+        . 'Please ask the owner to recharge.';
+}
+
 /** Short chip text for the panel header: "12 Dec 2026 · 27 days left". */
 function validityChipText(array $status): string
 {

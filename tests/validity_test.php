@@ -90,6 +90,71 @@ TestRunner::ok('chip says last day on the final day', str_contains(validityChipT
 TestRunner::same('chip is empty when the state is unknown', '', validityChipText(clientValidityStatus($pdo, 11)));
 
 // ---------------------------------------------------------------------
+// What the customer at the counter is told when the QR is paused
+//
+// A business that never recharged was being told its validity "has
+// expired". It never had any, so the owner went looking for a renewal
+// that did not exist. The two causes must read differently, and the
+// never-activated wording must never claim an expiry.
+// ---------------------------------------------------------------------
+$neverPaid = pausedReviewLinkMessage(clientValidityStatus($pdo, 10), 'Hotel Soilty');
+$lapsed    = pausedReviewLinkMessage(clientValidityStatus($pdo, 8), 'Hotel Soilty');
+
+TestRunner::ok(
+    'a business that never activated is not told anything expired',
+    !str_contains(strtolower($neverPaid), 'expire') && !str_contains(strtolower($neverPaid), 'renew'),
+    'it had no validity to lose: ' . $neverPaid
+);
+TestRunner::ok('the never-activated message says it is not activated yet', str_contains($neverPaid, 'not activated'));
+TestRunner::ok('a lapsed plan is told to renew', str_contains(strtolower($lapsed), 'renew'));
+TestRunner::ok('both messages name the business', str_contains($neverPaid, 'Hotel Soilty') && str_contains($lapsed, 'Hotel Soilty'));
+TestRunner::ok('the two causes do not share one message', $neverPaid !== $lapsed);
+TestRunner::ok('both point at the owner, not at support', str_contains($neverPaid, 'owner') && str_contains($lapsed, 'owner'));
+TestRunner::same(
+    'an unnamed business still gets a readable sentence',
+    'This business',
+    substr(pausedReviewLinkMessage(clientValidityStatus($pdo, 10), '   '), 0, 13)
+);
+
+// An unreadable validity (malformed date, DB error) must fail closed and
+// still produce the renew wording rather than an empty page.
+TestRunner::ok(
+    'an unknown state still returns a message',
+    trim(pausedReviewLinkMessage(clientValidityStatus($pdo, 11), 'X')) !== ''
+);
+
+// The gate must read the state, not just the boolean, or the distinction
+// above never reaches a customer.
+$gate = TestRunner::source('app/controllers/PublicReviewController.php');
+TestRunner::ok(
+    'the public review gate uses the shared paused-link message',
+    str_contains($gate, 'pausedReviewLinkMessage('),
+    'otherwise the wording drifts out of step with these tests'
+);
+TestRunner::ok(
+    'the gate still denies on anything but an active plan',
+    str_contains($gate, "!\$validity['is_active']"),
+    'a paywall must fail closed on unknown states too'
+);
+
+// A standee is printed once. Warn before the print shop, not after.
+$gallery = TestRunner::source('app/views/client/standee_gallery.php');
+TestRunner::ok(
+    'the standee gallery warns against printing an inactive QR',
+    str_contains($gallery, 'do not print this standee'),
+    'an owner must not be allowed to print a dead QR unwarned'
+);
+TestRunner::ok(
+    'the gallery suppresses the generic banner so it does not stack two',
+    str_contains($gallery, '$suppressPlanNotice')
+);
+$galleryCtl = TestRunner::source('app/controllers/StandeeGalleryController.php');
+TestRunner::ok(
+    'the gallery controller resolves the validity it renders',
+    str_contains($galleryCtl, 'clientValidityStatus(')
+);
+
+// ---------------------------------------------------------------------
 // Wiring: the status has to reach every page, not just the dashboard
 // ---------------------------------------------------------------------
 $layout = TestRunner::source('app/views/client/partials/layout_head.php');

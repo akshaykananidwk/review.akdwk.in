@@ -65,9 +65,17 @@ final class PublicReviewController
             exit('This review link is invalid or inactive.');
         }
 
-        if (!clientHasActiveSubscription($pdo, (int)$row['client_id'])) {
+        // The paywall. Two very different causes, and they used to share
+        // one message: a business that has registered but never recharged
+        // was told its validity "has expired", which is simply untrue and
+        // sends the owner hunting for a renewal that was never there.
+        // The customer standing at the counter is also told plainly that
+        // nothing is wrong with their phone.
+        $validity = clientValidityStatus($pdo, (int)$row['client_id']);
+        if (!$validity['is_active']) {
             http_response_code(403);
-            exit('This review link is temporarily unavailable because the business validity has expired. Please ask the owner to recharge.');
+            header('Content-Type: text/plain; charset=utf-8');
+            exit(pausedReviewLinkMessage($validity, (string)($row['business_name'] ?? '')));
         }
 
         $businessName = $row['business_name'];

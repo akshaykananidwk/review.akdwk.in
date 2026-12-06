@@ -2,6 +2,10 @@
 $pageTitle = 'Standee Gallery';
 $activeMenu = 'standee';
 $clientForLayout = $client;
+// This page carries its own, stronger notice ("do not print this
+// standee"), so the layout's generic plan banner would only stack a
+// second warning on top of it.
+$suppressPlanNotice = !($validity['is_active'] ?? true);
 require __DIR__ . '/partials/layout_head.php';
 ?>
 <style>
@@ -25,6 +29,22 @@ require __DIR__ . '/partials/layout_head.php';
 
 <?php if ($flash !== ''): ?><div class="msg"><?= htmlspecialchars($flash) ?></div><?php endif; ?>
 <?php if ($error !== ''): ?><div class="err"><?= htmlspecialchars($error) ?></div><?php endif; ?>
+
+<?php if (!($validity['is_active'] ?? true)): ?>
+  <div style="border:1px solid #f59e0b;background:#fffbeb;border-radius:14px;padding:16px 18px;margin:0 0 18px;color:#713f12">
+    <strong style="display:block;font-size:1.02rem;margin-bottom:4px">
+      <?= ($validity['state'] ?? '') === 'none'
+          ? 'Your plan is not active yet — do not print this standee.'
+          : 'Your plan has expired — do not print this standee.' ?>
+    </strong>
+    <span style="display:block;font-size:.92rem;line-height:1.55">
+      You can still download the design, but the QR on it will not open the review page
+      for your customers until you recharge. Recharge first, then print.
+    </span>
+    <a class="btn" href="<?= APP_URL ?>/client_recharge.php"
+       style="display:inline-block;margin-top:12px;background:#16a34a;border-color:#16a34a">Recharge now</a>
+  </div>
+<?php endif; ?>
 
 <div class="card">
   <h2 style="margin:0;color:#005f8f">Choose Your Standee Design</h2>

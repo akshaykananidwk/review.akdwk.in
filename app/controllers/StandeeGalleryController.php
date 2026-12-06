@@ -7,6 +7,7 @@ require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
 require_once __DIR__ . '/../services/QrService.php';
+require_once __DIR__ . '/../helpers/subscription_helper.php';
 
 final class StandeeGalleryController
 {
@@ -47,6 +48,12 @@ final class StandeeGalleryController
             $error = (string)$_GET['err'];
         }
         $csrfToken = csrfGenerateToken();
+
+        // A standee gets printed and stuck on a counter. Downloading one
+        // while the plan is inactive produces a QR that shows the customer
+        // a paused-link notice, so the warning belongs here — before the
+        // print shop, not after it.
+        $validity = clientValidityStatus($pdo, $clientId);
 
         require __DIR__ . '/../views/client/standee_gallery.php';
     }
