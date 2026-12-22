@@ -9,9 +9,6 @@ require_once __DIR__ . '/../helpers/csrf_helper.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../helpers/subscription_helper.php';
 require_once __DIR__ . '/../services/WalletService.php';
-require_once __DIR__ . '/../services/AttributionService.php';
-require_once __DIR__ . '/../services/PurchaseEventService.php';
-require_once __DIR__ . '/../services/Logger.php';
 require_once __DIR__ . '/../services/RazorpayService.php';
 require_once __DIR__ . '/../services/WhatsAppService.php';
 require_once __DIR__ . '/../helpers/whatsapp_notify_helper.php';
@@ -34,7 +31,6 @@ final class PaymentController
     public function rechargePage(): void
     {
         requireClientPanelAccess();
-        AttributionService::remember();
         $pdo = getPDO();
         $clientId = (int)$_SESSION['client_id'];
 
@@ -74,7 +70,6 @@ final class PaymentController
         $payments = $historyStmt->fetchAll();
 
         $pricePerReview = max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
-        $helpline = trim(getSystemSetting($pdo, 'helpline_number', getSystemSetting($pdo, 'support_mobile', '')));
         $csrfToken = csrfGenerateToken();
 
         require __DIR__ . '/../views/client/recharge.php';
@@ -110,12 +105,6 @@ final class PaymentController
         $client = $clientStmt->fetch();
         if (!$client) {
             echo json_encode(['ok' => false, 'message' => 'Client not found.']);
-            return;
-        }
-
-        // Before any money moves: never sell credits the wallet cannot take.
-        if (!(new WalletService($pdo))->canHold($clientId, (int)$plan['credits'] + (int)$plan['bonus_credits'])) {
-            echo json_encode(['ok' => false, 'message' => 'This pack has more credits than your wallet can hold, so it cannot be bought. No money was taken. Please choose a smaller pack.']);
             return;
         }
 
@@ -156,14 +145,6 @@ final class PaymentController
                 'order'  => $resp['order'],
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         ]);
-        (new AttributionService($pdo))->saveForPayment((int)$pdo->lastInsertId(), $clientId);
-        (new PurchaseEventService($pdo))->remember(
-            $orderId,
-            $clientId,
-            'recharge-' . (int)$plan['id'],
-            (string)$plan['name'],
-            (int)$plan['price_inr']
-        );
 
         // AK Earn: order created (not yet paid). Local queue write only.
         try {
@@ -237,15 +218,10 @@ final class PaymentController
             return;
         }
 
-        (new PurchaseEventService($pdo))->dropIfConsentWithdrawn($orderId);
         $result = $this->creditPaymentIfPaid($pdo, $orderId, $paymentId, $signature, $clientId, 'browser_callback');
 
         if (!$result['ok']) {
-            echo json_encode([
-                'ok' => false,
-                'message' => $result['message'],
-                'payment_received' => $result['payment_received'] ?? false,
-            ]);
+            echo json_encode(['ok' => false, 'message' => $result['message']]);
             return;
         }
 
@@ -369,7 +345,7 @@ final class PaymentController
     // ---------------------- internal helpers ----------------------
 
     /**
-     * @return array{ok:bool, message:string, payment_received?:bool, wallet_balance?:int, credited?:int}
+     * @return array{ok:bool, message:string, wallet_balance?:int, credited?:int}
      */
     private function creditPaymentIfPaid(
         PDO $pdo,
@@ -437,7 +413,7 @@ final class PaymentController
                 $total   = $credits + $bonus;
                 if ($total <= 0) {
                     $pdo->rollBack();
-                    return $this->creditFailed($pdo, $clientId, $orderId, $paymentId, 'The pack has no credits to add');
+                    return ['ok' => false, 'message' => 'Plan has no credits to issue.'];
                 }
 
                 $wallet = new WalletService($pdo);
@@ -451,9 +427,7 @@ final class PaymentController
                 $newBalance = $wallet->credit($clientId, $total, WalletService::SOURCE_PAYMENT_GATEWAY, $description, null);
                 if ($newBalance === null) {
                     $pdo->rollBack();
-                    return $this->creditFailed($pdo, $clientId, $orderId, $paymentId, $wallet->canHold($clientId, $total)
-                        ? 'The wallet could not be updated'
-                        : "The wallet cannot hold {$total} more credits");
+                    return ['ok' => false, 'message' => 'Failed to credit wallet.'];
                 }
                 // lastInsertId() reflects the wallet_transactions INSERT done inside credit().
                 $ledgerId = (int)$pdo->lastInsertId();
@@ -494,7 +468,7 @@ final class PaymentController
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            return $this->creditFailed($pdo, $clientId, $orderId, $paymentId, 'System error while adding credits', $e);
+            return ['ok' => false, 'message' => 'Internal error: ' . $e->getMessage()];
         }
 
         if ($alreadyCredited) {
@@ -509,8 +483,6 @@ final class PaymentController
                 'valid_until'    => (string)($vuRow['subscription_valid_until'] ?? ''),
             ];
         }
-
-        (new PurchaseEventService($pdo))->paid($orderId);
 
         // Best-effort WhatsApp invoice (only on the FRESH credit, not duplicates).
         $this->sendInvoiceWhatsApp($pdo, $clientId, $paymentId, $amountInr, $credits, $bonus, $newBalance, $validUntil, $validityDays);
@@ -536,44 +508,6 @@ final class PaymentController
             'wallet_balance' => $newBalance,
             'credited'       => $creditedTotal,
             'valid_until'    => $validUntil,
-        ];
-    }
-
-    /**
-     * The money arrived but the credits did not. Leave a trace the admin can
-     * find under Payments, and tell the customer the truth. If the webhook
-     * credits the same payment later, its status becomes paid and it drops
-     * off that list.
-     *
-     * @return array{ok:false, message:string, payment_received:true}
-     */
-    private function creditFailed(
-        PDO $pdo,
-        int $clientId,
-        string $orderId,
-        string $paymentId,
-        string $reason,
-        ?Throwable $e = null
-    ): array {
-        Logger::critical('payment', 'Payment received but credits not added: ' . $reason, [
-            'client_id' => $clientId,
-            'order_id' => $orderId,
-            'payment_id' => $paymentId,
-        ], $e);
-        try {
-            $pdo->prepare("
-                UPDATE payment_transactions SET gateway_payment_id = :pid, credit_error = :reason
-                WHERE gateway_order_id = :oid AND status <> 'paid'
-            ")->execute([':pid' => $paymentId, ':reason' => substr($reason, 0, 190), ':oid' => $orderId]);
-        } catch (Throwable) {
-            // The log entry above is still there.
-        }
-        // Razorpay did take the money, so for Google and Meta it is a purchase.
-        (new PurchaseEventService($pdo))->paid($orderId);
-        return [
-            'ok' => false,
-            'payment_received' => true,
-            'message' => "Your payment was received, but the credits are not in your wallet yet. Please do not pay again. Contact support with this payment number: {$paymentId}",
         ];
     }
 
@@ -671,7 +605,7 @@ final class PaymentController
             $lines[] = '';
             $lines[] = 'Reference: ' . $paymentId;
             $lines[] = '';
-            $lines[] = 'Your review page is ready. Ask every customer to scan the QR code.';
+            $lines[] = 'You can start generating 5-Star reviews right away.';
             $lines[] = 'Login: ' . APP_URL . '/login.php';
             $lines[] = '';
             $lines[] = '— ' . $systemName;

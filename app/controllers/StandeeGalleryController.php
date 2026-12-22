@@ -51,7 +51,7 @@ final class StandeeGalleryController
 
         // A standee gets printed and stuck on a counter. Downloading one
         // while the plan is inactive produces a QR that shows the customer
-        // no Google button, so the warning belongs here — before the
+        // a paused-link notice, so the warning belongs here — before the
         // print shop, not after it.
         $validity = clientValidityStatus($pdo, $clientId);
 

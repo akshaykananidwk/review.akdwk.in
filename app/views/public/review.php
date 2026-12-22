@@ -17,11 +17,7 @@
     .btn{margin-top:10px;width:100%;border:0;border-radius:12px;padding:12px;font-weight:700;background:linear-gradient(90deg,var(--saffron),var(--gold));cursor:pointer}
     .ok,.err{display:none;margin-top:10px;padding:10px;border-radius:10px}.ok{background:#ecfdf5;border:1px solid #bbf7d0}.err{background:#fef2f2;border:1px solid #fecaca}
     textarea{font:inherit;line-height:1.5;resize:vertical}
-    #fbText{min-height:90px} #reviewText{min-height:130px;font-size:16px}
-    .ask{margin:8px 0 10px;padding-left:20px;color:#334155;line-height:1.6}
-    .btn-google{padding:16px;font-size:1.12rem}
-    .private{margin-top:16px;border-top:1px solid #e2e8f0;padding-top:12px}
-    .private summary{cursor:pointer;color:var(--peacock);font-weight:600;padding:6px 0}
+    #fbText{min-height:110px} #reviewText{min-height:150px;font-size:16px}
     .btn:disabled{opacity:.6;cursor:default}
     .btn-alt{background:#fff;border:1.5px solid var(--peacock);color:var(--peacock)}
     .row{display:flex;flex-wrap:wrap;gap:0 10px}.row .btn{flex:1 1 180px}
@@ -49,6 +45,7 @@
       display:inline-flex;align-items:center;gap:6px;
     }
     .lead-footer .cta a:hover{filter:brightness(1.05)}
+    .lead-footer .cta .phone-icon{display:inline-block;font-size:1rem}
     @media (max-width:480px){
       .lead-footer .cta{font-size:.86rem}
       .lead-footer .cta a{padding:6px 12px;font-size:.86rem}
@@ -63,36 +60,23 @@
   <div class="stars"><?php for($i=1;$i<=5;$i++): ?><button class="star" data-rating="<?= $i ?>">&#9733;</button><?php endfor; ?></div>
   <p id="lbl" style="text-align:center;color:#475569">Tap a star to continue</p>
 
-  <!-- One panel for every rating. Google forbids steering unhappy customers
-       away from a public review, so nothing here may depend on the stars.
-       #googlePart is hidden from everyone alike when the business has no
-       credits or no valid plan. -->
-  <div id="reviewBox" class="box">
-    <div id="googlePart">
-    <h3 id="writeTitle" style="margin:0;color:#0b1f4d">Write your review in your own words</h3>
-    <ul class="ask" id="askList">
-      <li>What did you buy, or what did you come for?</li>
-      <li>How was the service?</li>
-      <li>What was good, and what could be better?</li>
-    </ul>
-    <textarea id="reviewText" name="reviewText" maxlength="1500" aria-labelledby="writeTitle" aria-describedby="askList" placeholder="Write here in any language"></textarea>
+  <div id="feedbackBox" class="box">
+    <h3 style="margin:0;color:#0b1f4d">Help us improve</h3>
+    <label for="fbName">Name (optional)</label><input id="fbName" name="fbName" type="text" maxlength="120" autocomplete="name">
+    <label for="fbMobile">Mobile (optional)</label><input id="fbMobile" name="fbMobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="18" pattern="[0-9+\- ]{10,18}">
+    <label for="fbText">Your feedback *</label><textarea id="fbText" name="fbText" maxlength="2000" required aria-required="true"></textarea>
+    <button class="btn" id="submitFeedbackBtn">Submit Feedback</button>
+  </div>
+
+  <div id="positiveBox" class="box">
+    <h3 style="margin:0;color:#0b1f4d"><label for="reviewText" style="margin:0">Your ready review text</label></h3>
+    <textarea id="reviewText" name="reviewText" maxlength="1500" placeholder="Please share your experience in your own words." style="margin-top:8px"></textarea>
+    <p class="hint">You can change this text before posting.</p>
     <div class="row">
       <button class="btn btn-alt" type="button" id="polishBtn" hidden>Fix my spelling</button>
       <button class="btn btn-alt" type="button" id="undoBtn" hidden>Undo</button>
     </div>
-    <button class="btn btn-google" type="button" id="postBtn">Post on Google</button>
-    <p class="hint">What you write is copied for you. On Google, choose your stars and paste it.</p>
-    </div>
-    <p id="googleClosed" class="hint" hidden>Posting on Google from this page is not available right now. You can send a private message to the business instead.</p>
-
-    <details id="privateBox" class="private">
-      <summary id="privateTitle">Also send a private message to the business (optional)</summary>
-      <p class="hint">Only the business sees this.<span id="alsoGoogle"> You can still post on Google.</span></p>
-      <label for="fbText">Your message</label><textarea id="fbText" name="fbText" maxlength="2000"></textarea>
-      <label for="fbName">Name (optional)</label><input id="fbName" name="fbName" type="text" maxlength="120" autocomplete="name">
-      <label for="fbMobile">Mobile (optional)</label><input id="fbMobile" name="fbMobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="18" pattern="[0-9+\- ]{10,18}">
-      <button class="btn btn-alt" type="button" id="submitFeedbackBtn">Send to the business</button>
-    </details>
+    <button class="btn" id="copyPostBtn">Copy & Post on Google</button>
   </div>
 
   <div id="ok" class="ok"></div>
@@ -101,59 +85,95 @@
 
 <footer class="lead-footer" role="contentinfo">
   <div class="powered">Powered by <strong><?= htmlspecialchars((string)$systemName) ?></strong></div>
-  <div class="cta">
-    <span>Want this review system for your business?</span>
-    <!-- New tab, so a customer in the middle of a review does not lose it. -->
-    <a href="<?= htmlspecialchars($signupLink) ?>" target="_blank" rel="noopener">Sign up here</a>
-  </div>
+  <?php if (!empty($helplineNumber) || !empty($helplineTel)): ?>
+    <div class="cta">
+      <span>Want this AI system for your business?</span>
+      <a href="tel:<?= htmlspecialchars($helplineTel !== '' ? $helplineTel : (string)$helplineNumber) ?>" aria-label="Call helpline">
+        <span class="phone-icon">&#9743;</span>
+        Call <?= htmlspecialchars((string)$helplineNumber) ?>
+      </a>
+    </div>
+  <?php endif; ?>
 </footer>
 
 <script>
-const sessionUuid=<?= json_encode($sessionUuid) ?>,csrfToken=<?= json_encode($csrfToken) ?>,googleUrl=<?= json_encode($googleReviewUrl) ?>;
-let rated=false,checkedText='',undoText=null,busy=false,copyWarned=false;
+const sessionUuid=<?= json_encode($sessionUuid) ?>,csrfToken=<?= json_encode($csrfToken) ?>,fallbackGoogleUrl=<?= json_encode($googleReviewUrl) ?>;
+let selectedRating=0,googleUrl=fallbackGoogleUrl,readyText='',undoText=null,busy=false,copyWarned=false;
 const q=(s)=>document.querySelector(s),qa=(s)=>document.querySelectorAll(s);
-const box=q('#reviewBox'),ok=q('#ok'),err=q('#err');
-const reviewText=q('#reviewText'),polishBtn=q('#polishBtn'),undoBtn=q('#undoBtn'),postBtn=q('#postBtn');
+const fbBox=q('#feedbackBox'),posBox=q('#positiveBox'),ok=q('#ok'),err=q('#err');
+const reviewText=q('#reviewText'),polishBtn=q('#polishBtn'),undoBtn=q('#undoBtn'),postBtn=q('#copyPostBtn');
+function show(el,on){el.classList.toggle('show',on);}
 function showOk(m){ok.textContent=m;ok.style.display='block';err.style.display='none';}
 function showErr(m){err.textContent=m;err.style.display='block';ok.style.display='none';}
 function clearMsg(){ok.style.display='none';err.style.display='none';}
 async function post(data){
   const fd=new FormData();Object.keys(data).forEach(k=>fd.append(k,data[k]));fd.append('csrf_token',csrfToken);
-  // keepalive: still delivered if the browser moves on to Google meanwhile.
-  const r=await fetch('review_api.php',{method:'POST',body:fd,keepalive:true,headers:{'Accept':'application/json'}});
+  const r=await fetch('review_api.php',{method:'POST',body:fd,headers:{'Accept':'application/json'}});
   const raw=await r.text();
   let parsed=null;
-  try{parsed=JSON.parse(raw);}catch{throw new Error('Something went wrong. Please try again.');}
-  if(!r.ok){throw new Error(parsed.message||'Something went wrong. Please try again.');}
+  try{parsed=JSON.parse(raw);}catch{
+    throw new Error('Invalid JSON from server: '+raw.slice(0,180));
+  }
+  if(!r.ok){throw new Error(parsed.message||'Server returned HTTP '+r.status);}
   return parsed;
+}
+// Fire-and-forget: still delivered while the browser moves on to Google.
+function track(data){
+  const fd=new FormData();Object.keys(data).forEach(k=>fd.append(k,data[k]));fd.append('csrf_token',csrfToken);
+  try{if(navigator.sendBeacon&&navigator.sendBeacon('review_api.php',fd))return;}catch{}
+  fetch('review_api.php',{method:'POST',body:fd,keepalive:true}).catch(()=>{});
 }
 function setStars(r){qa('.star').forEach(b=>b.classList.toggle('active',Number(b.dataset.rating)<=r));}
 function refreshEditor(){
-  const t=reviewText.value.trim();
-  polishBtn.hidden=t===''||t===checkedText;
+  const typed=reviewText.value.trim()!=='';
+  // Nothing to correct until the customer has changed the ready text.
+  polishBtn.hidden=!typed||reviewText.value.trim()===readyText;
   undoBtn.hidden=undoText===null;
+  postBtn.textContent=typed?'Copy & Post on Google':'Continue to Google';
   [polishBtn,undoBtn,postBtn].forEach(b=>{b.disabled=busy;});
   reviewText.readOnly=busy;
   // Grow with the text so all of it is visible without scrolling the box.
   reviewText.style.height='auto';reviewText.style.height=(reviewText.scrollHeight+4)+'px';
 }
+function replaceText(t){undoText=reviewText.value;reviewText.value=t;refreshEditor();}
 
-function closeGoogle(){
-  q('#googlePart').hidden=true;q('#alsoGoogle').hidden=true;q('#googleClosed').hidden=false;
-  q('#privateTitle').textContent='Send a private message to the business';q('#privateBox').open=true;
-}
-
-// The same for 1 star as for 5. The stars can be changed at any time.
 qa('.star').forEach(btn=>btn.addEventListener('click',async()=>{
-  const r=Number(btn.dataset.rating);
-  setStars(r);clearMsg();q('#lbl').textContent=`You selected ${r} star${r>1?'s':''}`;
   try{
-    const res=await post({action:'rate',session_uuid:sessionUuid,rating:r});
-    if(!res.ok){showErr(res.message||'Something went wrong. Please try again.');return;}
-    // Decided once per visit, so changing the stars never changes the page.
-    if(!rated){rated=true;if(res.google===false)closeGoogle();box.classList.add('show');refreshEditor();}
-  }catch(e){showErr(e.message);}
+    const r=Number(btn.dataset.rating);selectedRating=r;setStars(r);clearMsg();q('#lbl').textContent=`You selected ${r} star${r>1?'s':''}`;
+    const res=await post({action:'rate',session_uuid:sessionUuid,rating:r}); if(!res.ok){showErr(res.message||'Failed');return;}
+    if(res.path==='feedback'){show(fbBox,true);show(posBox,false);return;}
+    show(fbBox,false);
+    const p=await post({action:'get_positive_review',session_uuid:sessionUuid});
+    if(!p.ok){showErr(p.message||'No review ready');return;}
+    // The ready text appears by itself; the customer can edit it. When the
+    // buffer is empty the box is blank and they write their own.
+    googleUrl=p.google_review_url;readyText=(p.review_text||'').trim();
+    reviewText.value=readyText;undoText=null;busy=false;show(posBox,true);refreshEditor();
+    showOk(readyText?'Review text is ready.':(p.message||'Please share your experience in your own words on Google.'));
+    // The review is now allocated to this session. Lock the stars so a
+    // stray tap cannot downgrade a delivered review (which would force a
+    // refund and waste the buffered text).
+    qa('.star').forEach(b=>{b.disabled=true;b.style.cursor='default';});
+  }catch(e){
+    showErr((e&&e.message)?e.message:'Unable to load review. Please try again.');
+  }
 }));
+
+q('#submitFeedbackBtn').addEventListener('click',async()=>{
+  const b=q('#submitFeedbackBtn');
+  try{
+    if(selectedRating<1||selectedRating>3){showErr('Select 1-3 stars first.');return;}
+    if(!q('#fbText').value.trim()){showErr('Feedback text is required.');return;}
+    b.disabled=true;
+    const r=await post({action:'submit_feedback',session_uuid:sessionUuid,name:q('#fbName').value.trim(),mobile:q('#fbMobile').value.trim(),feedback_text:q('#fbText').value.trim()});
+    if(!r.ok){showErr(r.message||'Could not submit.');return;}
+    showOk(r.message||'Thank you for your feedback.');
+    // One message per visit, so the form goes away once it is sent.
+    show(fbBox,false);
+  }catch(e){
+    showErr((e&&e.message)?e.message:'Could not submit feedback.');
+  }finally{b.disabled=false;}
+});
 
 reviewText.addEventListener('input',()=>{undoText=null;refreshEditor();});
 undoBtn.addEventListener('click',()=>{clearMsg();reviewText.value=undoText;undoText=null;refreshEditor();});
@@ -162,9 +182,10 @@ polishBtn.addEventListener('click',async()=>{
   clearMsg();busy=true;polishBtn.textContent='Checking…';refreshEditor();
   try{
     const r=await post({action:'polish_review',session_uuid:sessionUuid,review_text:t});
+    busy=false;
     if(!r.ok){showErr(r.message||'Could not check the spelling right now.');}
-    else if(r.review_text===t){checkedText=t;showOk('No mistakes found.');}
-    else{undoText=reviewText.value;reviewText.value=checkedText=r.review_text;showOk('Spelling checked. Please read it once before posting.');}
+    else if(r.review_text===t){showOk('No mistakes found.');}
+    else{replaceText(r.review_text);showOk('Spelling checked. Please read it once before posting.');}
   }catch(e){
     showErr('Could not check the spelling right now. You can post your text as it is.');
   }finally{busy=false;polishBtn.textContent='Fix my spelling';refreshEditor();}
@@ -176,12 +197,14 @@ function copyReview(t){
   if(navigator.clipboard&&navigator.clipboard.writeText){return navigator.clipboard.writeText(t).then(()=>true,legacy);}
   return Promise.resolve(legacy());
 }
-const wait=(ms)=>new Promise(done=>setTimeout(done,ms));
 postBtn.addEventListener('click',async()=>{
   if(busy)return;
   const t=reviewText.value.trim();
   busy=true;refreshEditor();
   const copied=t===''?true:await copyReview(t);
+  // Completion tracking only — the visit was already billed server-side
+  // when the review step opened, and nothing here may hold the customer up.
+  track({action:'mark_review_used',session_uuid:sessionUuid,review_text:t});
   if(!copied&&!copyWarned){
     // Tell them once, then let the next tap go through regardless.
     copyWarned=true;busy=false;refreshEditor();
@@ -190,27 +213,10 @@ postBtn.addEventListener('click',async()=>{
   }
   postBtn.textContent='Opening Google…';
   if(t!==''&&copied)showOk('Copied. On Google, choose your stars and paste the text.');
-  // The server records the visit, but nothing it says or fails to say may
-  // keep the customer from Google: after four seconds they go anyway.
-  const recorded=post({action:'post_on_google',session_uuid:sessionUuid,review_text:t}).catch(()=>null);
-  await Promise.all([Promise.race([recorded,wait(4000)]),wait(t===''?0:900)]);
-  location.href=googleUrl;
-});
-
-q('#submitFeedbackBtn').addEventListener('click',async()=>{
-  const b=q('#submitFeedbackBtn'),t=q('#fbText').value.trim();
-  if(!t){showErr('Please write your message first.');return;}
-  b.disabled=true;
-  try{
-    const r=await post({action:'submit_feedback',session_uuid:sessionUuid,name:q('#fbName').value.trim(),mobile:q('#fbMobile').value.trim(),feedback_text:t});
-    if(!r.ok){showErr(r.message||'Could not send the message.');return;}
-    showOk(r.message);
-    // One message per visit. The Google button above stays where it is.
-    q('#privateBox').hidden=true;q('#googleClosed').hidden=true;
-  }catch(e){showErr(e.message);}finally{b.disabled=false;}
+  setTimeout(()=>location.href=googleUrl,t===''?200:900);
 });
 // Coming back from Google: make the page usable again.
-window.addEventListener('pageshow',e=>{if(e.persisted){busy=false;postBtn.textContent='Post on Google';refreshEditor();}});
+window.addEventListener('pageshow',e=>{if(e.persisted){busy=false;refreshEditor();}});
 </script>
 </body>
 </html>

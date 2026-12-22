@@ -8,6 +8,8 @@ declare(strict_types=1);
  *
  *   /run_cron.php?key=<REFILL_CRON_SECRET>                 -> master tick (all due jobs)
  *   /run_cron.php?key=<secret>&job=<job_key>               -> force-run one job
+ *   /run_cron.php?key=<secret>&force_reset=true[&client_id=N]
+ *                                                          -> legacy AI-buffer reset tool
  *
  * Configure a long random secret in `.env`:
  *   REFILL_CRON_SECRET=<64+ hex chars from openssl rand -hex 32>
@@ -33,6 +35,18 @@ if (!is_string($providedKey) || !hash_equals($secret, $providedKey)) {
 header('Content-Type: text/plain; charset=utf-8');
 ignore_user_abort(true);
 @set_time_limit(600);
+
+// Legacy tool: forced AI-buffer reset keeps its original behaviour.
+if (isset($_GET['force_reset']) || isset($_GET['client_id'])) {
+    if (isset($_GET['force_reset'])) {
+        $_GET['force_reset'] = (string)$_GET['force_reset'];
+    }
+    if (isset($_GET['client_id'])) {
+        $_GET['client_id'] = (string)$_GET['client_id'];
+    }
+    require __DIR__ . '/../cron/refill_buffer.php';
+    exit;
+}
 
 require_once __DIR__ . '/../app/config/config.php';
 require_once __DIR__ . '/../app/config/database.php';

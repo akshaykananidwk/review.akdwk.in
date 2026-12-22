@@ -57,8 +57,8 @@ $qsBase = http_build_query(array_filter([
 </div>
 
 <div class="kpi-grid">
-  <section class="card"><div class="label">Customers Sent to Google</div><div class="v"><?= (int)$stats['total_sent_to_google'] ?></div></section>
-  <section class="card"><div class="label">Private Messages</div><div class="v"><?= (int)$stats['total_internal_feedback'] ?></div></section>
+  <section class="card"><div class="label">5★ Reviews Redirected</div><div class="v"><?= (int)$stats['total_5star_redirected'] ?></div></section>
+  <section class="card"><div class="label">Internal Feedback (1-3★)</div><div class="v"><?= (int)$stats['total_internal_feedback'] ?></div></section>
   <section class="card"><div class="label">New Businesses</div><div class="v"><?= (int)$stats['new_businesses'] ?></div></section>
   <section class="card"><div class="label">Active Businesses</div><div class="v"><?= (int)$stats['active_businesses'] ?></div></section>
   <section class="card"><div class="label">Wallet Credited</div><div class="v">&#8377;<?= (int)$stats['total_credited'] ?></div></section>
@@ -72,8 +72,8 @@ $qsBase = http_build_query(array_filter([
       <thead>
         <tr>
           <th>#</th><th>Business</th><th>Category</th><th>Mobile</th>
-          <th style="text-align:right">Sent to Google</th>
-          <th style="text-align:right">Private Messages</th>
+          <th style="text-align:right">5★ Redirected</th>
+          <th style="text-align:right">Internal Feedback</th>
           <th style="text-align:right">Wallet</th>
           <th>Action</th>
         </tr>
@@ -88,7 +88,7 @@ $qsBase = http_build_query(array_filter([
               <td><strong><?= htmlspecialchars($row['business_name']) ?></strong><br><span class="small"><?= htmlspecialchars($row['email']) ?></span></td>
               <td><?= htmlspecialchars($row['category_name']) ?></td>
               <td><?= htmlspecialchars((string)$row['mobile']) ?></td>
-              <td style="text-align:right;font-weight:700;color:#166534"><?= (int)$row['sent_to_google'] ?></td>
+              <td style="text-align:right;font-weight:700;color:#166534"><?= (int)$row['total_5star'] ?></td>
               <td style="text-align:right;color:#92400e"><?= (int)$row['total_internal'] ?></td>
               <td style="text-align:right">&#8377;<?= (int)$row['wallet_balance'] ?></td>
               <td><a class="btn btn-ghost" href="<?= APP_URL ?>/admin_wallet.php?client_id=<?= (int)$row['id'] ?>">Wallet</a></td>
@@ -101,13 +101,13 @@ $qsBase = http_build_query(array_filter([
 </div>
 
 <div class="card">
-  <h3 style="margin:0 0 10px;color:#005f8f">Daily Breakdown (customers sent to Google)</h3>
+  <h3 style="margin:0 0 10px;color:#005f8f">Daily Breakdown (5★ Reviews)</h3>
   <?php if (empty($dailyBreakdown)): ?>
     <p class="small">No daily data available.</p>
   <?php else: ?>
     <div style="overflow:auto">
       <table>
-        <thead><tr><th>Date</th><th style="text-align:right">Customers Sent to Google</th></tr></thead>
+        <thead><tr><th>Date</th><th style="text-align:right">5★ Reviews Redirected</th></tr></thead>
         <tbody>
           <?php foreach ($dailyBreakdown as $d): ?>
             <tr>

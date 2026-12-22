@@ -87,7 +87,7 @@ final class QrService
         $contentTopPad  = 70;   // padding inside the cream zone (top)
         $contentBotPad  = 60;   // padding inside the cream zone (bottom)
         $gapAfterBiz    = 60;   // gap between business name block and "scan here"
-        $gapWithinScan  = 14;   // gap between "SCAN TO WRITE A" and "GOOGLE REVIEW"
+        $gapWithinScan  = 14;   // gap between "SCAN HERE FOR" and "5-STAR REVIEW"
         $gapAfterScan   = 60;   // gap between scan block and QR card
         $qrFramePad     = 36;   // padding inside the white QR card
 
@@ -146,7 +146,7 @@ final class QrService
         $bizLineH     = (int)round($bizFontPt * 1.45); // generous line spacing
         $bizBlockH    = count($bizLines) * $bizLineH;
 
-        // ----- "SCAN TO WRITE A" + "GOOGLE REVIEW" block -----
+        // ----- "SCAN HERE FOR" + "5-STAR REVIEW" block -----
         $scanTitleSize = 40; // pt
         $scanMainSize  = 76; // pt
         $scanTitleH    = self::measureTtfLineHeight($scanTitleSize);
@@ -197,17 +197,17 @@ final class QrService
 
         $cursorY += $gapAfterBiz;
 
-        // ----- Draw "SCAN TO WRITE A" -----
+        // ----- Draw "SCAN HERE FOR" -----
         self::drawCenteredTtfLine(
             $canvas, $dark, $scanTitleSize, $cursorY,
-            'SCAN TO WRITE A', $W, $sidePadding, true
+            'SCAN HERE FOR', $W, $sidePadding, true
         );
         $cursorY += $scanTitleH + $gapWithinScan;
 
-        // ----- Draw "GOOGLE REVIEW" (accent colour) -----
+        // ----- Draw "5-STAR REVIEW" (accent gold colour) -----
         self::drawCenteredTtfLine(
             $canvas, $peacock, $scanMainSize, $cursorY,
-            'GOOGLE REVIEW', $W, $sidePadding, true, true
+            '5-STAR REVIEW', $W, $sidePadding, true, true
         );
         $cursorY += $scanMainH + $gapAfterScan;
 

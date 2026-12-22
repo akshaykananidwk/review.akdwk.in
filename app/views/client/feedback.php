@@ -18,7 +18,7 @@ require __DIR__ . '/partials/layout_head.php';
 
 <div class="card">
   <h3>Private feedback from customers</h3>
-  <p style="color:#475569;margin:0 0 10px">Messages customers chose to send you privately, whatever rating they gave. They are not shown publicly. The same customer may also have posted on Google.</p>
+  <p style="color:#475569;margin:0 0 10px">Messages from customers who gave 1 to 3 stars and chose to write to you. They are never shown publicly.</p>
   <?php if ($rows === []): ?>
     <p style="color:#475569">No feedback yet. When a customer writes to you, it appears here and you get a WhatsApp message.</p>
   <?php else: ?>

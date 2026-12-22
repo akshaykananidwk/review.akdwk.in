@@ -5,13 +5,11 @@ $pageTitle = 'Recharge Wallet';
 $activeMenu = 'recharge';
 $clientForLayout = $client;
 $validUntil = trim((string)($client['subscription_valid_until'] ?? ''));
+$isRenewFlow = isset($_GET['renew']) && (string)$_GET['renew'] === '1';
 $accessActive = $validUntil !== '' && strcmp($validUntil, date('Y-m-d')) >= 0;
 // This page explains the expiry in context, with the plans to fix it
 // right below. The layout's generic notice would just repeat it.
 $suppressPlanNotice = true;
-// The one panel page Analytics runs on. The payment itself is reported by
-// PurchaseEventService from the server; it joins that to this visit.
-$withAnalytics = true;
 require __DIR__ . '/partials/layout_head.php';
 ?>
 <style>
@@ -41,35 +39,21 @@ require __DIR__ . '/partials/layout_head.php';
   @keyframes slideIn{from{transform:translateX(60px);opacity:0}to{transform:translateX(0);opacity:1}}
 </style>
 
-<?php if (!$accessActive && !$validity['page_open']): ?>
-  <div class="gateway-warning">
-    <strong><?= htmlspecialchars($validity['headline']) ?>.</strong> <?= htmlspecialchars($validity['detail']) ?>
-    <?php if ($razorpayConfigured && !empty($plans)): ?>
-      <ol style="margin:10px 0 0;padding-left:20px;line-height:1.7">
-        <li>Choose a plan below and press its <strong>Pay</strong> button.</li>
-        <li>Pay in the Razorpay window, for example by UPI.</li>
-        <li>Your credits are added and your review page opens at once. Your QR code stays the same.</li>
-      </ol>
-    <?php endif; ?>
-    <?php if ($helpline !== ''): ?>
-      <div style="margin-top:8px">Need help? Call <a href="tel:<?= htmlspecialchars(preg_replace('/[^0-9+]/', '', $helpline)) ?>" style="color:inherit;font-weight:700"><?= htmlspecialchars($helpline) ?></a>.</div>
-    <?php endif; ?>
-  </div>
-<?php elseif (!$accessActive): ?>
+<?php if ($isRenewFlow && !$accessActive): ?>
   <div class="gateway-warning" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">
-    <strong><?= htmlspecialchars($validity['headline'] !== '' ? $validity['headline'] : 'Your plan is not active') ?>.</strong> <?= htmlspecialchars($validity['detail']) ?>
-    Your customers can still send you <a href="<?= APP_URL ?>/client_feedback.php" style="color:inherit;font-weight:700">private messages</a>. Any plan below gives credits and validity, like a mobile recharge.
+    <strong>Your platform validity has expired.</strong> Recharge any plan below to restore QR reviews and dashboard access (credits + validity, like mobile recharge).
   </div>
 <?php elseif ($validUntil !== ''): ?>
   <div class="msg" style="margin-bottom:14px">
     Platform active until <strong><?= htmlspecialchars($validUntil) ?></strong>.
+    <?php if (!$accessActive): ?> (expired — recharge to continue)<?php endif; ?>
   </div>
 <?php endif; ?>
 
 <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
   <section class="card"><div>Wallet Balance</div><div class="v">&#8377;<?= (int)$client['wallet_balance'] ?></div></section>
-  <section class="card"><div>Price Per Customer Sent to Google</div><div class="v">&#8377;<?= (int)$pricePerReview ?></div></section>
-  <section class="card"><div>Customers You Can Send Now</div><div class="v"><?= (int)floor((int)$client['wallet_balance'] / max(1, $pricePerReview)) ?></div></section>
+  <section class="card"><div>Price Per Review</div><div class="v">&#8377;<?= (int)$pricePerReview ?></div></section>
+  <section class="card"><div>Reviews You Can Run Now</div><div class="v"><?= (int)floor((int)$client['wallet_balance'] / max(1, $pricePerReview)) ?></div></section>
   <section class="card">
     <div>Valid Until</div>
     <div class="v" style="font-size:1.15rem">
@@ -104,10 +88,7 @@ require __DIR__ . '/partials/layout_head.php';
   <?php else: ?>
     <div class="plan-grid">
       <?php foreach ($plans as $plan): ?>
-        <?php
-          $totalCredits = (int)$plan['credits'] + (int)$plan['bonus_credits'];
-          $fitsWallet = $totalCredits <= WalletService::MAX_BALANCE - (int)$client['wallet_balance'];
-        ?>
+        <?php $totalCredits = (int)$plan['credits'] + (int)$plan['bonus_credits']; ?>
         <div class="plan <?= (int)$plan['is_popular'] === 1 ? 'popular' : '' ?>">
           <?php if ((int)$plan['is_popular'] === 1): ?><span class="badge">MOST POPULAR</span><?php endif; ?>
           <h3><?= htmlspecialchars((string)$plan['name']) ?></h3>
@@ -117,7 +98,7 @@ require __DIR__ . '/partials/layout_head.php';
           <?php if ((int)$plan['bonus_credits'] > 0): ?>
             <span class="bonus">+ <?= (int)$plan['bonus_credits'] ?> bonus</span>
           <?php endif; ?>
-          <div style="color:#475569;font-size:.85rem">For <?= (int)floor($totalCredits / max(1, $pricePerReview)) ?> customers sent to Google</div>
+          <div style="color:#475569;font-size:.85rem">≈ <?= (int)floor($totalCredits / max(1, $pricePerReview)) ?> reviews</div>
           <div style="color:#005f8f;font-size:.88rem;font-weight:700;margin-top:6px">
             📅 <?= htmlspecialchars(formatValidityDaysLabel(max(1, (int)($plan['duration_days'] ?? 30)))) ?>
           </div>
@@ -125,12 +106,9 @@ require __DIR__ . '/partials/layout_head.php';
                   class="pay-btn"
                   data-plan-id="<?= (int)$plan['id'] ?>"
                   data-plan-name="<?= htmlspecialchars((string)$plan['name']) ?>"
-                  <?= !$razorpayConfigured || !$fitsWallet ? 'disabled' : '' ?>>
+                  <?= !$razorpayConfigured ? 'disabled' : '' ?>>
             Pay &#8377;<?= (int)$plan['price_inr'] ?>
           </button>
-          <?php if (!$fitsWallet): ?>
-            <div style="color:#991b1b;font-size:.85rem;margin-top:8px">This pack has more credits than your wallet can hold.</div>
-          <?php endif; ?>
         </div>
       <?php endforeach; ?>
     </div>
@@ -183,15 +161,16 @@ require __DIR__ . '/partials/layout_head.php';
   const orderUrl  = <?= json_encode(APP_URL . '/client_recharge.php') ?>;
 
   const toast = document.getElementById('toast');
-  function showToast(msg, type, seconds){
+  function showToast(msg, type){
     toast.textContent = msg;
     toast.className = 'toast show ' + (type || '');
-    setTimeout(function(){ toast.className = 'toast'; }, (seconds || 5) * 1000);
+    setTimeout(function(){ toast.className = 'toast'; }, 5000);
   }
 
   document.querySelectorAll('.pay-btn').forEach(function(btn){
     btn.addEventListener('click', async function(){
       const planId = btn.getAttribute('data-plan-id');
+      const planName = btn.getAttribute('data-plan-name');
       const originalText = btn.textContent;
       btn.disabled = true;
       btn.textContent = 'Preparing payment…';
@@ -234,12 +213,6 @@ require __DIR__ . '/partials/layout_head.php';
                 showToast(vdata.message || 'Payment successful!', 'success');
                 setTimeout(function(){ window.location.reload(); }, 1500);
               } else {
-                if (vdata.payment_received) {
-                  // Paid, but not credited: do not invite a second payment.
-                  showToast(vdata.message, 'error', 60);
-                  btn.textContent = 'Payment received';
-                  return;
-                }
                 showToast('Verification failed: ' + (vdata.message || 'Unknown error'), 'error');
                 btn.disabled = false;
                 btn.textContent = originalText;
@@ -273,11 +246,4 @@ require __DIR__ . '/partials/layout_head.php';
 </script>
 <?php endif; ?>
 
-<?php
-// Without a choice here a paid pack could never be measured. Only shown
-// when there is something to agree to, and only until a choice is made.
-if ($gaId !== '' || $metaPixelId !== '') {
-    require __DIR__ . '/../partials/cookie_banner.php';
-}
-?>
 <?php require __DIR__ . '/partials/layout_foot.php'; ?>

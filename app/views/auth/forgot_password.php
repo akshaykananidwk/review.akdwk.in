@@ -4,9 +4,6 @@ $metaTitle = "Reset your password";
 $metaDescription = "Reset your Krishna Review System password securely using a one-time code sent to your registered WhatsApp number.";
 $metaCanonical = APP_URL . "/forgot_password.php";
 $metaNoindex = true;
-// The reset link's address is a key to the account. Keep it away from
-// Analytics and Meta, here and as the "previous page" of the next one.
-$withoutTags = true;
 ?>
 <!doctype html>
 <html lang="en">
@@ -14,7 +11,6 @@ $withoutTags = true;
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>Forgot Password - <?= htmlspecialchars(APP_NAME) ?></title>
-  <meta name="referrer" content="origin">
   <?php require __DIR__ . '/../partials/public_head.php'; ?>
   <style>
     :root{--peacock:#005f8f;--deepyellow:#f4b400;--gold:#d4af37}*{box-sizing:border-box}

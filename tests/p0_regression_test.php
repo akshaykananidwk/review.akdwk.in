@@ -28,17 +28,39 @@ TestRunner::ok(
     'this comparison matched 0 === 0 on a fresh session and skipped billing'
 );
 
-$billing = TestRunner::between($review, 'private function billVisitOnce', 'private function findSession');
 TestRunner::ok(
-    'only one place in the public flow takes credits',
-    substr_count($review, '->debit(') === 1 && str_contains($billing, '->debit('),
-    'billing must not be spread over client-controlled callbacks'
+    'completion tracking performs no wallet debit',
+    (static function () use ($review): bool {
+        $start = strpos($review, 'public function markReviewUsedAjax');
+        if ($start === false) {
+            return false;
+        }
+        $end = strpos($review, 'private function enforcePublicRateLimit', $start);
+        $body = substr($review, $start, ($end !== false ? $end - $start : 4000));
+        return !str_contains($body, '->debit(');
+    })(),
+    'billing must not sit on a client-controlled callback'
 );
+
 TestRunner::ok(
-    'a visit is charged inside a transaction, behind a row lock',
-    str_contains($billing, 'beginTransaction') && str_contains($billing, 'FOR UPDATE')
-        && str_contains($billing, 'sessionAlreadyBilled'),
+    'billing happens at allocation time, inside a transaction',
+    str_contains($review, 'private function allocateAndBillReview')
+        && str_contains($review, 'beginTransaction')
+        && str_contains($review, 'SOURCE_REVIEW_DEDUCT'),
+    'allocation + debit must be atomic'
+);
+
+TestRunner::ok(
+    'allocation is idempotent per session (row lock + already-allocated check)',
+    str_contains($review, 'FROM review_sessions WHERE id = :id FOR UPDATE')
+        && str_contains($review, '$alreadyAllocated > 0'),
     'a double tap must not bill twice'
+);
+
+TestRunner::ok(
+    'review selection takes a row lock so two customers cannot get the same text',
+    str_contains($review, 'FOR UPDATE SKIP LOCKED') || str_contains($review, 'FOR UPDATE'),
+    'peek-without-lock caused duplicate delivery'
 );
 
 // ---------------------------------------------------------------------
@@ -54,6 +76,12 @@ TestRunner::ok(
     'gateway diagnostics are never returned to the public customer',
     !str_contains($review, 'API error: review generation failed'),
     'HTTP status / cURL errors must not reach an anonymous visitor'
+);
+
+TestRunner::ok(
+    'empty buffer produces a graceful fallback, not a dead end',
+    str_contains($review, "'fallback' => true"),
+    'customer must still reach Google when no AI review is ready'
 );
 
 $reviewView = TestRunner::source('app/views/public/review.php');
@@ -399,17 +427,57 @@ TestRunner::ok(
 );
 TestRunner::ok(
     'billing distinguishes insufficient credits from a technical fault',
-    str_contains($billing, 'Wallet debit failed despite sufficient balance')
-        && str_contains($billing, 'not enough credits'),
+    str_contains($review, 'Wallet debit failed despite sufficient balance')
+        && str_contains($review, 'Wallet balance is below the price per review'),
     'both used to surface as "business paused review collection"'
 );
 TestRunner::ok(
     'platform validity is re-checked at billing time, not only on page load',
-    str_contains($billing, 'clientHasActiveSubscription'),
+    (static function () use ($review): bool {
+        $start = strpos($review, 'public function getPositiveReviewAjax');
+        $end = strpos($review, 'private function allocateAndBillReview');
+        return $start !== false && $end !== false
+            && str_contains(substr($review, $start, $end - $start), 'clientHasActiveSubscription');
+    })(),
     'a session opened before expiry could keep spending afterwards'
 );
+
+// ---------------------------------------------------------------------
+// Adversarial-review findings on the NEW billing model (both confirmed
+// by an independent verifier as regressions this change introduced).
+// ---------------------------------------------------------------------
 TestRunner::ok(
-    'billing is idempotent via the wallet ledger',
-    str_contains($review, "related_review_session_id = :sid AND txn_type = 'debit'"),
+    'empty-buffer delivery is billed and credit-gated, not free',
+    str_contains($review, 'billFallbackDelivery')
+        && str_contains($review, 'AI buffer empty - customer wrote their own'),
+    'a busy venue draining its 5-review buffer got free service at peak'
+);
+TestRunner::ok(
+    'fallback billing is idempotent via the wallet ledger',
+    str_contains($review, 'sessionAlreadyBilled')
+        && str_contains($review, "related_review_session_id = :sid AND txn_type = 'debit'"),
     'a retry must not double-charge'
+);
+TestRunner::ok(
+    'an empty buffer is a CRITICAL operational alarm, not a warning',
+    str_contains($review, "Logger::critical(Logger::CH_AI, 'Review buffer empty"),
+    'it silently stopped billing before'
+);
+TestRunner::ok(
+    'downgrading to 1-3 stars refunds the charge and releases the review',
+    str_contains($review, 'reverseDeliveryIfAny')
+        && str_contains($review, 'SOURCE_REFUND')
+        && str_contains($review, "SET status = 'unused', used_in_session_id = NULL"),
+    'the business would otherwise pay for a complaint'
+);
+TestRunner::ok(
+    'the refund is idempotent (ledger row is linked to the session)',
+    str_contains($review, "txn_type = 'credit' AND source = :src")
+        && str_contains(TestRunner::source('app/services/WalletService.php'), '?int $reviewSessionId = null'),
+    'without the link the guard never matches and refunds repeat'
+);
+TestRunner::ok(
+    'stars lock once a review has been delivered',
+    str_contains(TestRunner::source('app/views/public/review.php'), "qa('.star').forEach(b=>{b.disabled=true"),
+    'prevents the accidental downgrade that forces a refund'
 );

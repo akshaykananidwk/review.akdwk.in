@@ -15,13 +15,7 @@ $layoutClientId = (int)($clientForLayout['id'] ?? ($_SESSION['client_id'] ?? 0))
 $validity = $layoutClientId > 0
     ? clientValidityStatus(getPDO(), $layoutClientId)
     : ['state' => 'unknown', 'valid_until' => null, 'valid_until_human' => null,
-       'days_left' => null, 'is_active' => false, 'page_open' => true, 'headline' => '', 'detail' => ''];
-
-// Credits running out, or gone. While the plan is not valid its own notice
-// already says that the Google button is hidden, so one is enough.
-$creditStatus = $layoutClientId > 0 && $validity['is_active']
-    ? clientCreditStatus(getPDO(), $layoutClientId)
-    : ['state' => 'unknown', 'balance' => 0, 'headline' => '', 'detail' => ''];
+       'days_left' => null, 'is_active' => false, 'headline' => '', 'detail' => ''];
 
 // Unread private feedback, shown as a count beside the menu item.
 require_once __DIR__ . '/../../../services/CustomerFeedbackService.php';
@@ -43,7 +37,6 @@ $clientMenu = [
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title><?= htmlspecialchars((string)$pageTitle) ?></title>
-  <?php if (!empty($withAnalytics)) { require __DIR__ . '/../../partials/analytics_head.php'; } ?>
   <style>
     :root{--peacock:#005f8f;--peacock-dark:#004367;--deepyellow:#f4b400;--gold:#d4af37;--muted:#475569;--bg:#f7f8fc}
     *{box-sizing:border-box}
@@ -143,7 +136,6 @@ $clientMenu = [
       display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
       padding:12px 14px;border-radius:12px;border:1px solid;margin-bottom:14px;
     }
-    .plan-notice[hidden]{display:none}
     .plan-notice strong{display:block;font-size:1rem}
     .plan-notice span{font-size:.9rem;opacity:.9}
     .plan-notice .btn{flex:0 0 auto}
@@ -206,15 +198,6 @@ $clientMenu = [
       </div>
     </header>
     <main class="app-content">
-<?php if ($validity['is_active']): ?>
-      <div class="plan-notice notice-<?= $creditStatus['state'] === 'empty' ? 'expired' : 'warning' ?>" id="creditNotice" role="status" <?= in_array($creditStatus['state'], ['low', 'empty'], true) ? '' : 'hidden' ?>>
-        <div>
-          <strong><?= htmlspecialchars($creditStatus['headline']) ?></strong>
-          <span><?= htmlspecialchars($creditStatus['detail']) ?></span>
-        </div>
-        <?php if ($activeMenu !== 'recharge'): ?><a class="btn" href="<?= APP_URL ?>/client_recharge.php">Recharge Now</a><?php endif; ?>
-      </div>
-<?php endif; ?>
 <?php if (empty($suppressPlanNotice) && in_array($validity['state'], ['warning', 'critical', 'expired', 'none'], true)): ?>
       <div class="plan-notice notice-<?= htmlspecialchars($validity['state']) ?>">
         <div>

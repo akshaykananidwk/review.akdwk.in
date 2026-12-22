@@ -2,15 +2,29 @@
 declare(strict_types=1);
 
 /**
- * What happens to what the customer writes: the private message, the
- * owner's alert, and the review text. That every rating is treated alike
- * is covered by review_policy_test.php.
+ * What happens to what the customer writes: private feedback, the
+ * owner's alert, and the editable review text.
  */
 
 $controller = TestRunner::source('app/controllers/PublicReviewController.php');
 $view = TestRunner::source('app/views/public/review.php');
 $ai = TestRunner::source('app/services/AiReviewService.php');
 $service = TestRunner::source('app/services/CustomerFeedbackService.php');
+
+// ---------------------------------------------------------------------
+// The owner's chosen routing: 1-3 stars write to the business, 4-5 stars
+// get the ready text without having to ask for it
+// ---------------------------------------------------------------------
+$rating = TestRunner::between($controller, 'public function handleRatingAjax', 'public function polishReviewAjax');
+TestRunner::ok(
+    'a low rating goes to the private form only',
+    str_contains($rating, "'path' => \$rating <= 3 ? 'feedback' : 'positive'") && !str_contains($rating, 'google_review_url')
+);
+TestRunner::ok(
+    'the ready text fills in by itself',
+    str_contains($view, 'reviewText.value=readyText;') && !str_contains($view, 'Show a sample text'),
+    'the customer must not need an extra tap'
+);
 
 // ---------------------------------------------------------------------
 // The editable review text
@@ -20,14 +34,14 @@ TestRunner::ok('what is copied is the edited text', str_contains($view, 'const t
 TestRunner::ok(
     'the text is copied before anything is awaited',
     (static function () use ($view): bool {
-        $post = TestRunner::between($view, "postBtn.addEventListener('click'", "q('#submitFeedbackBtn')");
+        $post = TestRunner::between($view, "postBtn.addEventListener('click'", "window.addEventListener('pageshow'");
         $copy = strpos($post, 'copyReview(t)');
-        $track = strpos($post, "post({action:'post_on_google'");
+        $track = strpos($post, "track({action:'mark_review_used'");
         return $copy !== false && $track !== false && $copy < $track && !str_contains($post, 'await post(');
     })(),
     'iPhones refuse to copy once the tap has been left waiting'
 );
-$polish = TestRunner::between($ai, 'public function polishCustomerText', 'private function askGemini');
+$polish = TestRunner::between($ai, 'public function polishCustomerText', 'public function generateAndStoreOneUnusedReview');
 TestRunner::ok('the correction may not add anything', str_contains($polish, 'Do not add facts, praise, names'));
 TestRunner::ok('the correction keeps criticism', str_contains($polish, 'any criticism exactly as written'));
 TestRunner::ok('a padded answer is refused', str_contains($polish, 'mb_strlen($polished) > $limit'));
@@ -37,13 +51,13 @@ TestRunner::ok(
     'it appends praise about the staff to short texts'
 );
 $polishApi = TestRunner::between($controller, 'public function polishReviewAjax', 'public function submitFeedbackAjax');
-TestRunner::ok('the correction is capped per business too', str_contains($polishApi, 'MAX_SPELLING_CHECKS_PER_HOUR'));
+TestRunner::ok('the correction needs an already billed visit', str_contains($polishApi, 'sessionAlreadyBilled'));
 TestRunner::ok('the correction is rate limited', str_contains($polishApi, "enforcePublicRateLimit('review_polish'"));
 
 // ---------------------------------------------------------------------
 // Private feedback reaches the owner
 // ---------------------------------------------------------------------
-$submit = TestRunner::between($controller, 'public function submitFeedbackAjax', 'public function postOnGoogleAjax');
+$submit = TestRunner::between($controller, 'public function submitFeedbackAjax', 'public function getPositiveReviewAjax');
 TestRunner::ok('feedback alerts the owner', str_contains($submit, 'queueOwnerAlert'));
 TestRunner::ok('feedback is rate limited', str_contains($submit, "enforcePublicRateLimit('review_feedback'"));
 TestRunner::ok('the inbox is in the client menu', str_contains(TestRunner::source('app/views/client/partials/layout_head.php'), '/client_feedback.php'));

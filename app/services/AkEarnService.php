@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/Logger.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
-require_once __DIR__ . '/../helpers/session_helper.php';
 
 /**
  * AK Earn connector — outbox side.
@@ -40,11 +39,6 @@ final class AkEarnService
     private const BACKOFF_MINUTES = [1, 2, 5, 15, 30, 60, 180];
 
     private PDO $pdo;
-
-    private const SESSION_REF = 'ak_ref';
-
-    /** As long as the partner cookie of ak-connect.js lasts. */
-    private const REF_DAYS = 30;
 
     /** 'env' | 'database' | 'none', decided once per request by boot(). */
     private static ?string $secretSource = null;
@@ -218,32 +212,6 @@ final class AkEarnService
     }
 
     /**
-     * Keep the partner code from the link in the login session, so the
-     * partner is credited even when the visitor rejects cookies. The last
-     * link wins. Call before any output on pages a partner can link to.
-     */
-    public static function rememberRef(): void
-    {
-        if (!function_exists('ak_ref') || headers_sent()) {
-            return;
-        }
-        $fromLink = is_string($_GET['ref'] ?? null) && ak_ref() !== '';
-        if (!$fromLink && !is_string($_COOKIE['ak_ref'] ?? null)) {
-            return;
-        }
-        secureSessionStart();
-        if ($fromLink || empty($_SESSION[self::SESSION_REF])) {
-            $_SESSION[self::SESSION_REF] = ak_ref();
-        }
-    }
-
-    /** The partner code kept by rememberRef(), or ''. */
-    public static function rememberedRef(): string
-    {
-        return session_status() === PHP_SESSION_ACTIVE ? (string)($_SESSION[self::SESSION_REF] ?? '') : '';
-    }
-
-    /**
      * Record one event. Captures the referral code and visitor id from
      * the CURRENT request, because by the time cron delivers the event
      * there are no cookies to read them from.
@@ -267,7 +235,7 @@ final class AkEarnService
                 ':type' => $type,
                 ':call' => $sdkCall,
                 ':payload' => json_encode($args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                ':ref' => $this->currentRef($args) ?: null,
+                ':ref' => $this->currentRef() ?: null,
                 ':vid' => $this->currentVisitorId() ?: null,
                 ':amount' => $amount,
             ]);
@@ -280,27 +248,9 @@ final class AkEarnService
         }
     }
 
-    /** @param array<string, mixed> $args the arguments of the SDK call */
-    private function currentRef(array $args): string
+    private function currentRef(): string
     {
-        $ref = self::rememberedRef() ?: (function_exists('ak_ref') ? ak_ref() : '');
-        if ($ref !== '' || empty($args['mobile'])) {
-            return $ref;
-        }
-        // A payment confirmed by Razorpay's webhook, or made on a later day,
-        // has no such session. Use the code this customer's own order or
-        // sign-up was recorded with.
-        $stmt = $this->pdo->prepare('
-            SELECT ref_code FROM ak_outbox
-            WHERE event_id IN (:order_event, :signup_event) AND ref_code IS NOT NULL
-              AND created_at >= NOW() - INTERVAL ' . self::REF_DAYS . ' DAY
-            ORDER BY id DESC LIMIT 1
-        ');
-        $stmt->execute([
-            ':order_event' => 'order_created-' . ($args['order_id'] ?? ''),
-            ':signup_event' => 'signup-' . preg_replace('/\D/', '', (string)$args['mobile']),
-        ]);
-        return (string)($stmt->fetchColumn() ?: '');
+        return function_exists('ak_ref') ? ak_ref() : '';
     }
 
     private function currentVisitorId(): string

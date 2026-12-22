@@ -50,6 +50,11 @@ foreach (['public/privacy.php' => 'Privacy Policy', 'public/terms.php' => 'Terms
         str_contains($body, 'try {') && str_contains($body, 'catch (Throwable)'),
         'a policy page is often the first thing a regulator opens'
     );
+    TestRunner::ok(
+        basename($file) . ' warns while the legal details are blank',
+        str_contains($body, 'Action needed before launch'),
+        'a policy with no legal entity or contact address is not valid'
+    );
     // Every operator-supplied value must go through the escaping
     // closure. Echoing one raw would be stored XSS the moment an admin
     // pastes a tag into Global Settings. (This comment deliberately
@@ -84,12 +89,12 @@ TestRunner::ok(
 );
 TestRunner::ok(
     'the choice is remembered',
-    str_contains($banner, 'CONSENT_COOKIE') && str_contains($banner, '365'),
+    str_contains($banner, 'ak_cookie_consent') && str_contains($banner, '365'),
     ''
 );
 TestRunner::ok(
     'accepting takes effect without a reload',
-    str_contains($banner, 'window.akStartTags()'),
+    str_contains($banner, "gtag('consent', 'update'"),
     'otherwise Accept does nothing until the next page view'
 );
 TestRunner::ok(

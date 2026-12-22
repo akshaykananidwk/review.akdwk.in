@@ -234,7 +234,7 @@ TestRunner::ok(
 // ---------------------------------------------------------------------
 TestRunner::ok(
     'the referral code is captured at event time',
-    str_contains($service, 'ak_ref()') && str_contains($service, "':ref' => \$this->currentRef(\$args)"),
+    str_contains($service, 'ak_ref()') && str_contains($service, "':ref' => \$this->currentRef()"),
     'cron has no cookies; reading the ref at delivery time would lose it'
 );
 TestRunner::ok(

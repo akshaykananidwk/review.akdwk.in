@@ -8,8 +8,6 @@ require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../helpers/audit_helper.php';
 require_once __DIR__ . '/../helpers/rate_limit_helper.php';
 require_once __DIR__ . '/../services/Logger.php';
-require_once __DIR__ . '/../services/AttributionService.php';
-require_once __DIR__ . '/../services/AkEarnService.php';
 
 final class AuthController
 {
@@ -21,8 +19,6 @@ final class AuthController
     public function loginForm(): void
     {
         secureSessionStart();
-        AttributionService::remember();
-        AkEarnService::rememberRef();
         if (!empty($_SESSION['admin_id'])) {
             $role = (string)($_SESSION['admin_role'] ?? '');
             if ($role === 'super_admin') {

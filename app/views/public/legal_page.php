@@ -5,8 +5,6 @@
  * Expects: $legalTitle, $legalSubtitle, $legalUpdated, $legalBody (HTML),
  *          $metaDescription, $metaCanonical.
  */
-require_once __DIR__ . '/../../services/AkEarnService.php';
-AkEarnService::rememberRef();
 $systemName = $systemName ?? (defined('APP_NAME') ? APP_NAME : 'Krishna Review System');
 $metaTitle = $legalTitle . ' — ' . $systemName;
 ?>

@@ -90,58 +90,52 @@ TestRunner::ok('chip says last day on the final day', str_contains(validityChipT
 TestRunner::same('chip is empty when the state is unknown', '', validityChipText(clientValidityStatus($pdo, 11)));
 
 // ---------------------------------------------------------------------
-// What the owner is told when the Google button is hidden
+// What the customer at the counter is told when the QR is paused
 //
-// The page stays open with an expired plan or an empty wallet, so the
-// owner would not notice by scanning. A business that never recharged
-// must not be told its plan expired: it never had one.
+// A business that never recharged was being told its validity "has
+// expired". It never had any, so the owner went looking for a renewal
+// that did not exist. The two causes must read differently, and the
+// never-activated wording must never claim an expiry.
 // ---------------------------------------------------------------------
-$button = '"Post on Google" button';
-TestRunner::ok('an expired plan says the button is gone', str_contains(clientValidityStatus($pdo, 8)['detail'], 'no longer see the ' . $button));
-TestRunner::ok('the last day says it goes tomorrow', str_contains($lastDay['detail'], $button . ' from tomorrow'));
-$never = clientValidityStatus($pdo, 10);
+$neverPaid = pausedReviewLinkMessage(clientValidityStatus($pdo, 10), 'Hotel Soilty');
+$lapsed    = pausedReviewLinkMessage(clientValidityStatus($pdo, 8), 'Hotel Soilty');
+
 TestRunner::ok(
-    'a business that never paid is not told anything expired',
-    str_contains($never['detail'], $button . ' yet') && !str_contains(strtolower($never['headline'] . $never['detail']), 'expire')
+    'a business that never activated is not told anything expired',
+    !str_contains(strtolower($neverPaid), 'expire') && !str_contains(strtolower($neverPaid), 'renew'),
+    'it had no validity to lose: ' . $neverPaid
+);
+TestRunner::ok('the never-activated message says it is not activated yet', str_contains($neverPaid, 'not activated'));
+TestRunner::ok('a lapsed plan is told to renew', str_contains(strtolower($lapsed), 'renew'));
+TestRunner::ok('both messages name the business', str_contains($neverPaid, 'Hotel Soilty') && str_contains($lapsed, 'Hotel Soilty'));
+TestRunner::ok('the two causes do not share one message', $neverPaid !== $lapsed);
+TestRunner::ok('both point at the owner, not at support', str_contains($neverPaid, 'owner') && str_contains($lapsed, 'owner'));
+TestRunner::same(
+    'an unnamed business still gets a readable sentence',
+    'This business',
+    substr(pausedReviewLinkMessage(clientValidityStatus($pdo, 10), '   '), 0, 13)
 );
 
+// An unreadable validity (malformed date, DB error) must fail closed and
+// still produce the renew wording rather than an empty page.
+TestRunner::ok(
+    'an unknown state still returns a message',
+    trim(pausedReviewLinkMessage(clientValidityStatus($pdo, 11), 'X')) !== ''
+);
 
-// Never recharged: the page itself is closed, and the owner is told so.
-$pdo->exec('CREATE TABLE wallet_transactions (client_id INTEGER, txn_type TEXT, source TEXT)');
-$pdo->exec('CREATE TABLE payment_transactions (client_id INTEGER, status TEXT, credit_error TEXT, gateway_status TEXT)');
-$pdo->exec('CREATE TABLE subscription_orders (client_id INTEGER, status TEXT)');
-foreach ([20 => null, 21 => $day(-1), 22 => $day(0), 23 => null, 24 => $day(-1)] as $id => $until) {
-    $insert->execute([':i' => $id, ':u' => $until]);
-}
-$pdo->exec("INSERT INTO wallet_transactions VALUES (20, 'credit', 'signup_bonus'), (23, 'credit', 'admin_topup'), (24, 'credit', 'payment_gateway')");
-$closed = clientValidityStatus($pdo, 20);
-TestRunner::ok('never recharged: the owner reads that the page is not open', !$closed['page_open'] && str_contains($closed['headline'], 'not open yet') && str_contains($closed['detail'], 'Recharge once to open it'));
-TestRunner::ok('an ended trial: the page is closed', !clientValidityStatus($pdo, 21)['page_open'] && str_contains(clientValidityStatus($pdo, 21)['detail'], 'review page is closed until you recharge'));
-TestRunner::ok('the last day of a trial says the page closes', clientValidityStatus($pdo, 22)['page_open'] && str_contains(clientValidityStatus($pdo, 22)['detail'], 'review page closes tomorrow'));
-TestRunner::same('with admin credits or an earlier payment it is not', [true, true], [clientValidityStatus($pdo, 23)['page_open'], clientValidityStatus($pdo, 24)['page_open']]);
-$recharge = TestRunner::source('app/views/client/recharge.php');
-TestRunner::ok('the recharge page lists the steps for such an owner', strpos($recharge, "!\$validity['page_open']") < strpos($recharge, 'Pay in the Razorpay window') && str_contains($recharge, 'review page opens at once'));
-
-$pdo->exec('ALTER TABLE clients ADD COLUMN wallet_balance INTEGER');
-$pdo->exec('CREATE TABLE system_settings (setting_key TEXT, setting_value TEXT)');
-$pdo->exec("INSERT INTO system_settings VALUES ('price_per_review', '2')");
-$credits = static function (int $balance) use ($pdo): array {
-    $pdo->exec("UPDATE clients SET wallet_balance = {$balance} WHERE id = 1");
-    return clientCreditStatus($pdo, 1);
-};
-TestRunner::same('credits: warned below five customers, told when fewer than one is left', ['ok', 'low', 'low', 'empty', 'empty'], array_map(
-    static fn(int $balance): string => $credits($balance)['state'],
-    [10, 9, 2, 1, 0]
-));
-TestRunner::ok('running low names what will happen', str_contains($credits(5)['detail'], 'Enough for 2 more customers') && str_contains($credits(5)['detail'], 'will not see the ' . $button));
-TestRunner::ok('running out names what has happened', str_contains($credits(0)['detail'], 'no longer see the ' . $button) && str_contains($credits(0)['detail'], 'private message'));
-$pdo->exec("INSERT INTO system_settings VALUES ('wallet_low_balance_threshold', '50')");
-TestRunner::same('the limit set by the admin is used', ['low', 'ok'], [$credits(49)['state'], $credits(50)['state']]);
-TestRunner::same('an unknown business gets no warning', 'unknown', clientCreditStatus($pdo, 404)['state']);
-TestRunner::ok('the WhatsApp reminder uses the same limit', str_contains(TestRunner::source('app/cron_jobs/WalletLowBalanceJob.php'), 'lowCreditThreshold($pdo)'));
-$layout = TestRunner::source('app/views/client/partials/layout_head.php');
-TestRunner::ok('the warning is on every panel page', str_contains($layout, 'id="creditNotice"') && str_contains($layout, 'clientCreditStatus('));
-TestRunner::ok('an expired owner can still read private messages', str_contains(TestRunner::source('app/helpers/session_helper.php'), "'client_feedback.php',"));
+// The gate must read the state, not just the boolean, or the distinction
+// above never reaches a customer.
+$gate = TestRunner::source('app/controllers/PublicReviewController.php');
+TestRunner::ok(
+    'the public review gate uses the shared paused-link message',
+    str_contains($gate, 'pausedReviewLinkMessage('),
+    'otherwise the wording drifts out of step with these tests'
+);
+TestRunner::ok(
+    'the gate still denies on anything but an active plan',
+    str_contains($gate, "!\$validity['is_active']"),
+    'a paywall must fail closed on unknown states too'
+);
 
 // A standee is printed once. Warn before the print shop, not after.
 $gallery = TestRunner::source('app/views/client/standee_gallery.php');

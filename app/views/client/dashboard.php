@@ -14,6 +14,12 @@ require __DIR__ . '/partials/layout_head.php';
   .pill{display:inline-block;padding:7px 12px;border-radius:999px;font-weight:700;background:#dcfce7;color:#166534}
 </style>
 
+<?php if ($walletAlert !== ''): ?>
+  <div class="alert" id="walletAlert"><?= htmlspecialchars($walletAlert) ?></div>
+<?php else: ?>
+  <div class="alert" id="walletAlert" style="display:none"></div>
+<?php endif; ?>
+
 <?php if ($newFeedbackCount > 0): ?>
   <div class="alert">
     <?= (int)$newFeedbackCount ?> new private feedback message<?= $newFeedbackCount === 1 ? '' : 's' ?> from customers.
@@ -50,22 +56,22 @@ require __DIR__ . '/partials/layout_head.php';
       &middot; <a href="<?= APP_URL ?>/client_recharge.php" style="font-weight:700;color:#16a34a">Extend</a>
     </div>
   </section>
-  <section class="card"><div>Price Per Customer Sent to Google</div><div class="v">&#8377;<?= (int)$pricePerReview ?></div></section>
-  <section class="card"><div>Sent to Google Today</div><div class="v" id="todayUsedCount"><?= (int)$todayUsed ?></div></section>
+  <section class="card"><div>Price Per Review</div><div class="v">&#8377;<?= (int)$pricePerReview ?></div></section>
+  <section class="card"><div>Today's 5-Star Reviews</div><div class="v" id="todayUsedCount"><?= (int)$todayUsed ?></div></section>
   <section class="card"><div>This Week</div><div class="v" id="weekUsedCount"><?= (int)$weekUsed ?></div></section>
   <section class="card"><div>This Month</div><div class="v" id="monthUsedCount"><?= (int)$monthUsed ?></div></section>
 </div>
 
 <div class="card">
   <h3 style="margin:0;color:var(--peacock)">Funnel analytics</h3>
-  <p style="color:#475569;font-size:.9rem">What happened after customers scanned your QR code.</p>
+  <p style="color:#475569;font-size:.9rem">Scan-to-review conversion (sessions created in each period).</p>
   <div class="kpi-grid" style="grid-template-columns:repeat(2,1fr);margin-top:10px">
     <section class="card" style="margin:0"><div>Scans today</div><div class="v"><?= (int)($funnel['scans_today'] ?? 0) ?></div></section>
     <section class="card" style="margin:0"><div>Scans this month</div><div class="v"><?= (int)($funnel['scans_month'] ?? 0) ?></div></section>
-    <section class="card" style="margin:0"><div>Chose a star rating today</div><div class="v"><?= (int)($funnel['completed_today'] ?? 0) ?></div></section>
-    <section class="card" style="margin:0"><div>Chose a star rating (month)</div><div class="v"><?= (int)($funnel['completed_month'] ?? 0) ?></div></section>
-    <section class="card" style="margin:0"><div>Left without rating today</div><div class="v"><?= (int)($funnel['abandoned_today'] ?? 0) ?></div></section>
-    <section class="card" style="margin:0"><div>Left without rating (month)</div><div class="v"><?= (int)($funnel['abandoned_month'] ?? 0) ?></div></section>
+    <section class="card" style="margin:0"><div>Reviews completed today</div><div class="v"><?= (int)($funnel['completed_today'] ?? 0) ?></div></section>
+    <section class="card" style="margin:0"><div>Reviews completed (month)</div><div class="v"><?= (int)($funnel['completed_month'] ?? 0) ?></div></section>
+    <section class="card" style="margin:0"><div>Drop-offs today (pending)</div><div class="v"><?= (int)($funnel['abandoned_today'] ?? 0) ?></div></section>
+    <section class="card" style="margin:0"><div>Drop-offs (month)</div><div class="v"><?= (int)($funnel['abandoned_month'] ?? 0) ?></div></section>
     <section class="card" style="margin:0"><div>Bounce rate today</div><div class="v"><?= htmlspecialchars((string)($funnel['bounce_rate_today'] ?? 0)) ?>%</div></section>
     <section class="card" style="margin:0"><div>Bounce rate (month)</div><div class="v"><?= htmlspecialchars((string)($funnel['bounce_rate_month'] ?? 0)) ?>%</div></section>
   </div>
@@ -89,9 +95,9 @@ require __DIR__ . '/partials/layout_head.php';
     </div>
   </section>
   <aside class="card">
-    <h2 style="margin:0;color:var(--peacock)">How it works</h2>
-    <p style="color:#475569">Every customer gets the same &ldquo;Post on Google&rdquo; button and writes the review in their own words. They can also send you a private message.</p>
-    <p style="color:#475569;margin-bottom:0">Please ask every customer for a review, not only the happy ones. Google does not allow choosing.</p>
+    <h2 style="margin:0;color:var(--peacock)">Review Tone</h2>
+    <p style="color:#475569">Current brand voice for AI-generated reviews.</p>
+    <span class="pill"><?= htmlspecialchars((string)($client['review_tone'] ?? 'Professional')) ?></span>
   </aside>
 </div>
 
@@ -101,13 +107,6 @@ require __DIR__ . '/partials/layout_head.php';
     <table>
       <thead><tr><th>Sr. No.</th><th>Rating</th><th>Flow</th><th>Review Text</th><th>Created At</th><th>Completed At</th></tr></thead>
       <tbody>
-        <?php
-        $flowLabels = [
-            'pending' => 'Not finished',
-            'google_redirect' => 'Google',
-            'internal_feedback' => 'Private message',
-        ];
-        ?>
         <?php if (empty($recentActivities)): ?>
           <tr><td colspan="6">No review activity yet.</td></tr>
         <?php else: ?>
@@ -115,7 +114,7 @@ require __DIR__ . '/partials/layout_head.php';
             <tr>
               <td><?= $srNo++ ?></td>
               <td><?= htmlspecialchars((string)$row['customer_rating']) ?></td>
-              <td><?= htmlspecialchars($flowLabels[(string)$row['flow_type']] ?? (string)$row['flow_type']) ?></td>
+              <td><?= htmlspecialchars((string)$row['flow_type']) ?></td>
               <td style="max-width:380px;white-space:normal"><?= htmlspecialchars((string)($row['review_text'] ?? '-')) ?></td>
               <td><?= htmlspecialchars((string)$row['created_at']) ?></td>
               <td><?= htmlspecialchars((string)$row['completed_at']) ?></td>
@@ -153,18 +152,16 @@ async function refreshDashboardStats(){
     document.getElementById('todayUsedCount').textContent = data.todayUsed;
     document.getElementById('weekUsedCount').textContent = data.weekUsed;
     document.getElementById('monthUsedCount').textContent = data.monthUsed;
-    showCreditNotice(data.creditStatus);
+    const walletAlert = document.getElementById('walletAlert');
+    if (walletAlert) {
+      if (data.walletAlert) {
+        walletAlert.style.display = 'block';
+        walletAlert.textContent = data.walletAlert;
+      } else {
+        walletAlert.style.display = 'none';
+      }
+    }
   }catch(e){ /* silent */ }
-}
-// The notice itself is drawn by the panel layout, on every page.
-function showCreditNotice(credits){
-  const notice = document.getElementById('creditNotice');
-  if (!notice || !credits) return;
-  notice.hidden = credits.state !== 'low' && credits.state !== 'empty';
-  notice.classList.toggle('notice-expired', credits.state === 'empty');
-  notice.classList.toggle('notice-warning', credits.state === 'low');
-  notice.querySelector('strong').textContent = credits.headline;
-  notice.querySelector('span').textContent = credits.detail;
 }
 setInterval(refreshDashboardStats, 5000);
 </script>

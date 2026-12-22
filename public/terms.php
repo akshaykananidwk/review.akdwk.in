@@ -4,9 +4,9 @@ declare(strict_types=1);
 /**
  * Terms & Conditions.
  *
- * Written against how this system actually behaves: wallet credits, the
- * charge per customer sent to Google, plan validity, and the same Google
- * button for every rating, so the terms and the product agree.
+ * Written against how this system actually behaves — wallet credits,
+ * per-review charging, plan validity, the 1–3 star private feedback
+ * split — so the terms and the product agree.
  */
 
 require_once __DIR__ . '/../app/config/config.php';
@@ -33,6 +33,7 @@ try {
 
 $operator = $company !== '' ? $company : $systemName;
 $e = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES);
+$incomplete = ($company === '' || $email === '' || $address === '');
 
 $legalTitle = 'Terms & Conditions';
 $legalSubtitle = 'The agreement between ' . $operator . ' and the businesses that use this service.';
@@ -42,6 +43,14 @@ $metaCanonical = APP_URL . '/terms.php';
 
 ob_start();
 ?>
+<?php if ($incomplete): ?>
+  <div class="note">
+    <strong>Action needed before launch:</strong> the legal entity name, contact email and
+    registered address are not yet filled in. Set them in
+    <em>Admin &rarr; Global Settings &rarr; Legal &amp; Company Details</em>.
+  </div>
+<?php endif; ?>
+
 <div class="toc">
   <strong>On this page</strong>
   <ul>
@@ -52,7 +61,7 @@ ob_start();
     <li><a href="#refund">Refunds</a></li>
     <li><a href="#use">Acceptable use</a></li>
     <li><a href="#google">Google's rules</a></li>
-    <li><a href="#ai">Spelling check</a></li>
+    <li><a href="#ai">AI-generated review text</a></li>
     <li><a href="#uptime">Availability</a></li>
     <li><a href="#liability">Liability</a></li>
     <li><a href="#law">Governing law</a></li>
@@ -69,13 +78,13 @@ ob_start();
 <h2 id="service">2. What the service does</h2>
 <p>We give your business a QR standee. When a customer scans it:</p>
 <ul>
-  <li>They choose a star rating and write about their visit in their own words. A few simple questions are shown to help. We do not write the review for them.</li>
-  <li><strong>Whatever rating they choose, they get the same &ldquo;Post on Google&rdquo; button.</strong> They decide whether to post, and Google shows them its own form.</li>
-  <li>If they wish, any customer can also send you a private message. It reaches you only, and it never replaces the Google button.</li>
+  <li>They are asked to rate their experience from 1 to 5 stars.</li>
+  <li><strong>4–5 stars:</strong> they are shown ready-made review text and sent to your Google review page, where they choose whether to post it.</li>
+  <li><strong>1–3 stars:</strong> they are asked for private feedback, which reaches you only. It is never posted to Google.</li>
 </ul>
 <p>
-  We do not filter customers by rating, and you must not either: ask every customer for a review,
-  not only the ones you expect to be happy.
+  This routing is a convenience for the customer, not a gate: nothing stops a dissatisfied customer
+  reviewing you publicly if they wish, and we never ask them not to.
 </p>
 
 <h2 id="account">3. Your account</h2>
@@ -91,16 +100,15 @@ ob_start();
 <p>The service is paid, and works like a mobile recharge:</p>
 <ul>
   <li>You top up your wallet with <strong>credits</strong>.</li>
-  <li><strong>Credits are used once for each visit in which a customer taps &ldquo;Post on Google&rdquo;.</strong> The charge is the price per review shown on your dashboard, and it is the same for every star rating. If the same visitor taps it again for the same review within 30 days, it is not charged again. A customer who does not tap it costs nothing, and private messages are free.</li>
-  <li>Each recharge also carries <strong>validity days</strong>. Recharging while still valid adds to the remaining days rather than replacing them.</li>
-  <li>If your wallet is empty or your validity has ended, your review page stays open, but the &ldquo;Post on Google&rdquo; button is hidden from every customer, whatever rating they choose, until you recharge. Private messages keep working. Your dashboard warns you before your credits run out.</li>
-  <li>If you have never recharged and have no valid plan, your review page stays closed. It opens when you recharge for the first time.</li>
+  <li><strong>One credit is used each time a customer is served a ready review.</strong> Collecting private 1–3 star feedback costs nothing.</li>
+  <li>Each recharge also carries <strong>validity days</strong>. While your plan is valid your QR works; when it lapses, scanning stops until you recharge. Recharging while still valid adds to the remaining days rather than replacing them.</li>
   <li>Prices are shown in Indian Rupees on the recharge page and may change; a change never affects credits you have already bought.</li>
   <li>Credits have no cash value, cannot be transferred between accounts, and cannot be exchanged for money.</li>
 </ul>
 <p>
-  The review itself is written and posted on Google's own page, so we cannot see whether a customer
-  finished it. Credits are used when the customer is sent to Google, whether or not they post.
+  If a customer is shown review text and then abandons the page, the credit is still used — the
+  service was delivered. If a customer drops their rating to 1–3 stars after text was shown, the
+  credit is returned to your wallet automatically.
 </p>
 
 <h2 id="refund">5. Refunds</h2>
@@ -115,9 +123,7 @@ ob_start();
 <p>You must not:</p>
 <ul>
   <li>Post, or ask anyone to post, a review from someone who was not genuinely a customer</li>
-  <li>Offer money, discounts or gifts in exchange for a review</li>
-  <li>Discourage bad reviews, or ask only happy customers for a review</li>
-  <li>Write a review for a customer, or tell them what to write</li>
+  <li>Offer money, discounts or gifts in exchange for a positive review</li>
   <li>Use the service for a business you do not own or represent</li>
   <li>Scan your own QR code, or have staff scan it, to manufacture reviews</li>
   <li>Try to break, overload, scrape or reverse-engineer the service, or get round its security</li>
@@ -134,11 +140,12 @@ ob_start();
   You are responsible for following Google's review policies.
 </p>
 
-<h2 id="ai">8. Spelling check</h2>
+<h2 id="ai">8. AI-generated review text</h2>
 <p>
-  A customer can ask for the spelling and grammar of their own text to be corrected. This is done
-  by an AI model, which is told not to add anything the customer did not say. The customer sees the
-  result, can undo or change it, and decides what to post.
+  Suggested review text is produced by an AI model from your business name, category and the
+  facilities you list. It is a suggestion shown to a customer, who is free to edit it, replace it
+  or not post it at all. You are responsible for making sure the facilities you enter are true: if
+  you claim something you do not offer, the suggested text will say so, and that is on you.
 </p>
 
 <h2 id="uptime">9. Availability</h2>

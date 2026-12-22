@@ -21,8 +21,6 @@ $metaNoindex = false;
     .btn{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;font-weight:700;background:linear-gradient(90deg,var(--deepyellow),var(--gold));cursor:pointer}
     .facility{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:1px solid #e2e8f0;padding:10px;border-radius:10px;background:#f8fafc}
     .msg{margin:10px 0}.ok{background:#ecfdf5;border:1px solid #bbf7d0;padding:10px;border-radius:10px}.err{background:#fef2f2;border:1px solid #fecaca;padding:10px;border-radius:10px}
-    /* Room to scroll the Register button clear of the cookie notice. */
-    body:has(#akCookieBanner:not([hidden])){padding-bottom:280px}
     .qr{margin-top:10px;border:1px dashed #cbd5e1;padding:10px;border-radius:10px;background:#fffdf8}.qr img{max-width:220px;display:block;margin:8px auto}
   </style>
 </head>
@@ -75,7 +73,6 @@ $metaNoindex = false;
     <button class="btn" type="submit" id="submitBtn">Register & Generate QR</button>
   </form>
 </div></div>
-<?php require_once __DIR__ . '/../partials/track_event.php'; ?>
 <script>
 const form=document.getElementById('registerForm'),msg=document.getElementById('formMessage'),qr=document.getElementById('qrResult'),btn=document.getElementById('submitBtn');
 const categorySelect=form.querySelector('select[name="category_id"]');
@@ -95,8 +92,7 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();msg.innerHTML='';qr
     try{r=JSON.parse(raw);}catch{throw new Error(raw.slice(0,180)||'Invalid JSON response');}
     if(!r.ok){msg.innerHTML=`<div class="err"><ul>${(r.errors||['Failed']).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;}
     else{msg.innerHTML=`<div class="ok">${esc(r.message||'Success')}</div>`;
-      trackEvent('sign_up',{method:'website'},()=>{ if(r.redirect){ window.location.href=r.redirect; } });
-      if(r.redirect){ return; }
+      if(r.redirect){ window.location.href=r.redirect; return; }
       qr.style.display='block';qr.innerHTML=`<h3 style="margin:0;color:#0b1f4d">Your QR Code</h3><img src="${esc(r.data.qr_image_url)}" alt="Your new Google review QR code"><p style="word-break:break-all"><strong>Public URL:</strong><br>${esc(r.data.public_review_url)}</p><p><a href="${esc(r.data.qr_image_url)}" download>Download QR</a> | <a href="${esc(r.data.standee_image_url||'#')}" download>Download Print Standee</a></p>`;form.reset();}
   }catch(err){msg.innerHTML='<div class="err">'+esc(err?.message||'Network/server error.')+'</div>';}
   // A challenge is single-use, so whatever the outcome the code on
@@ -136,6 +132,5 @@ loadFacilitiesByCategory();
 </script>
 <?php require __DIR__ . '/../partials/ak_connect_tag.php'; ?>
 <?php require __DIR__ . '/../partials/cookie_banner.php'; ?>
-<?php require __DIR__ . '/../partials/whatsapp_button.php'; ?>
 </body>
 </html>

@@ -1,4 +1,4 @@
-# Krishna Review System
+# Smart Auto-Review Generation & Gating System
 
 Core PHP + MySQL + AJAX implementation scaffold generated into this folder.
 
@@ -7,7 +7,7 @@ Core PHP + MySQL + AJAX implementation scaffold generated into this folder.
 - `app/` application code (config, controllers, services, helpers, views)
 - `public/` web root (set this as your AAPanel site directory)
 - `database/` schema + seed SQL
-- `cron/` command-line entry points for scheduled jobs
+- `cron/` buffer refill script
 
 ## Quick Start
 
@@ -59,17 +59,8 @@ The system now runs on a pure wallet/credit model — there is no quota.
 - Set **Price per Review** and **Sign-up Bonus Amount** in Global Settings.
 - New registrations are auto-credited the sign-up bonus, which is logged
   in `wallet_transactions` (source `signup_bonus`).
-- Every visit where the customer taps "Post on Google" deducts
-  `price_per_review` credits, once per visit and the same for every star
-  rating, and writes a `review_deduction` ledger entry. The same browser
-  pressing again within 30 days is not charged (`krs_visitor` cookie,
-  `review_sessions.visitor_key`).
-- A business with no valid plan that has never recharged, and never got
-  credits from an admin or reseller, has a closed review page with a polite
-  message (`clientReviewPageIsOpen()`).
-- For every other business an empty wallet or an expired plan leaves it open.
-  "Post on Google" is hidden for every rating alike and the private
-  message keeps working.
+- Every 5-star Google redirect deducts `price_per_review` credits and
+  writes a `review_deduction` ledger entry.
 - Admin top-ups & deductions write `admin_topup` / `admin_deduct` entries
   with the responsible admin id captured.
 - All movements are visible to the client at `/client_wallet.php` and to
@@ -87,7 +78,7 @@ No CLI cron on the host? Hit the HTTP fallback every minute instead:
 `/run_cron.php?key=<REFILL_CRON_SECRET>`.
 
 The master tick executes every registered background task when due —
-Daily review summary report, subscription/payment-due
+AI buffer refill, daily review summary report, subscription/payment-due
 reminders, wallet low-balance reminders, the WhatsApp/email notification
 queue, automatic backups and housekeeping. Everything is managed from
 **Admin → Cron Settings**: status, last/next run, execution history with
@@ -111,9 +102,11 @@ through `queueWhatsAppMessage()` in
 `app/helpers/notification_queue_helper.php` — delivery, retries with
 backoff and dedupe keys are handled by the queue job.
 
-The legacy entry `cron/daily_review_summary.php` still works but simply
-delegates to the scheduler. `cron/refill_buffer.php` is retired and does
-nothing. Old per-task crontab lines can be removed.
+Legacy entries `cron/daily_review_summary.php` and
+`cron/refill_buffer.php` still work but simply delegate to the
+scheduler (the forced buffer-reset tool
+`run_cron.php?key=…&force_reset=true[&client_id=N]` keeps its original
+behaviour). Old per-task crontab lines can be removed.
 
 ## WhatsApp Gateway (bulk.akdwk.in)
 
@@ -187,18 +180,10 @@ drops its own tables.
 - `public/robots.txt` + `public/sitemap.php` (submit the sitemap URL in
   Google Search Console).
 
-## Purchase reporting
-
-Purchases are reported by the server, never by the browser: after Razorpay
-confirms the payment, once per order, and only for customers who accepted
-cookies (`PurchaseEventService`, cron job `purchase_events`). Admin →
-Global Settings needs `ga4_api_secret` for Google Analytics and
-`meta_capi_token` for Meta. Without them nothing is sent.
-
 ## Pricing model (paid platform)
 
 The platform is paid from day one. A new business registers, recharges
-their wallet, and credits are used when customers tap "Post on Google". There is
+their wallet, and one credit is consumed per review delivered. There is
 no free tier and no location-based free offer — the Devbhumi Dwarka
 offer and its `special_district_*` settings were removed in
 `2026_11_18_platform_is_paid_remove_free_offers.sql`.
@@ -212,7 +197,7 @@ Admin → Global Settings and both **0 by default**:
 
 | Setting | Default | Effect |
 |---|---|---|
-| `signup_subscription_trial_days` | `0` | Free platform days on registration. 0 = must recharge before "Post on Google" is offered. |
+| `signup_subscription_trial_days` | `0` | Free platform days on registration. 0 = must recharge before the QR works. |
 | `signup_bonus_amount` | `0` | Wallet credits auto-granted on registration. |
 
 The landing page reads both. With the defaults it advertises no free

@@ -33,9 +33,6 @@ function requireClientPanelAccess(): void
     $script = basename($_SERVER['SCRIPT_NAME'] ?? '');
     $exempt = [
         'client_recharge.php',
-        // Customers can still write to an expired business, so its owner
-        // must still be able to read them.
-        'client_feedback.php',
         'razorpay_verify.php',
         'client_subscription_renew.php',
         'subscription_create_order.php',

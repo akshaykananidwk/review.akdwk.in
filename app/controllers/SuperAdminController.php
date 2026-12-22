@@ -9,13 +9,10 @@ require_once __DIR__ . '/../services/Logger.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../services/WhatsAppService.php';
-require_once __DIR__ . '/../helpers/review_policy_helper.php';
 require_once __DIR__ . '/../services/WalletService.php';
-require_once __DIR__ . '/../services/SignupSourceService.php';
-require_once __DIR__ . '/../services/AttributionService.php';
+require_once __DIR__ . '/../services/AiReviewService.php';
 require_once __DIR__ . '/../helpers/whatsapp_notify_helper.php';
 require_once __DIR__ . '/../helpers/subscription_helper.php';
-require_once __DIR__ . '/../helpers/landing_cache_helper.php';
 
 final class SuperAdminController
 {
@@ -28,9 +25,9 @@ final class SuperAdminController
         $totalClients = (int)$pdo->query("SELECT COUNT(*) c FROM clients")->fetch()['c'];
         $totalActiveClients = (int)$pdo->query("SELECT COUNT(*) c FROM clients WHERE is_active = 1")->fetch()['c'];
         $totalSuspendedClients = (int)$pdo->query("SELECT COUNT(*) c FROM clients WHERE is_active = 0")->fetch()['c'];
-        $totalRedirected = (int)$pdo->query("SELECT COUNT(*) c FROM review_sessions WHERE flow_type = 'google_redirect' AND completed_at IS NOT NULL")->fetch()['c'];
+        $totalRedirected = (int)$pdo->query("SELECT COUNT(*) c FROM review_sessions WHERE customer_rating IN (4,5) AND flow_type = 'google_redirect'")->fetch()['c'];
         $totalInternalFeedback = (int)$pdo->query("SELECT COUNT(*) c FROM internal_feedback")->fetch()['c'];
-        $totalScans = (int)$pdo->query("SELECT COUNT(*) c FROM review_sessions")->fetch()['c'];
+        $totalReviewsGenerated = (int)$pdo->query("SELECT COUNT(*) c FROM pre_generated_reviews")->fetch()['c'];
 
         require __DIR__ . '/../views/admin/super_admin_dashboard.php';
     }
@@ -58,6 +55,8 @@ final class SuperAdminController
                 $mobile = trim((string)($_POST['mobile'] ?? ''));
                 $customApiKey = trim((string)($_POST['custom_ai_api_key'] ?? ''));
                 $reviewModelVersion = trim((string)($_POST['review_model_version'] ?? 'gemini-2.0-flash'));
+                $reviewLogicType = trim((string)($_POST['review_logic_type'] ?? 'balanced'));
+                $reviewTone = trim((string)($_POST['review_tone'] ?? 'Professional'));
                 $isActive = (int)($_POST['is_active'] ?? 1);
                 $extraWhatsapp = trim((string)($_POST['extra_whatsapp_numbers'] ?? ''));
                 $dailySummaryOn = isset($_POST['daily_summary_whatsapp_enabled']) && (string)$_POST['daily_summary_whatsapp_enabled'] === '1' ? 1 : 0;
@@ -88,6 +87,8 @@ final class SuperAdminController
                             daily_summary_whatsapp_enabled = :daily_sum,
                             custom_ai_api_key = :custom_ai_api_key,
                             review_model_version = :review_model_version,
+                            review_logic_type = :review_logic_type,
+                            review_tone = :review_tone,
                             is_active = :is_active,
                             subscription_valid_until = :valid_until,
                             updated_at = NOW()
@@ -105,6 +106,8 @@ final class SuperAdminController
                             ':daily_sum' => $dailySummaryOn,
                             ':custom_ai_api_key' => $customApiKey !== '' ? $customApiKey : null,
                             ':review_model_version' => $reviewModelVersion !== '' ? $reviewModelVersion : 'gemini-2.0-flash',
+                            ':review_logic_type' => $reviewLogicType !== '' ? $reviewLogicType : 'balanced',
+                            ':review_tone' => $reviewTone !== '' ? $reviewTone : 'Professional',
                             ':is_active' => $isActive === 1 ? 1 : 0,
                             ':valid_until' => $validUntilDb,
                             ':id' => $clientId,
@@ -121,6 +124,8 @@ final class SuperAdminController
                             mobile = :mobile,
                             custom_ai_api_key = :custom_ai_api_key,
                             review_model_version = :review_model_version,
+                            review_logic_type = :review_logic_type,
+                            review_tone = :review_tone,
                             is_active = :is_active,
                             subscription_valid_until = :valid_until,
                             updated_at = NOW()
@@ -136,6 +141,8 @@ final class SuperAdminController
                             ':mobile' => $mobile,
                             ':custom_ai_api_key' => $customApiKey !== '' ? $customApiKey : null,
                             ':review_model_version' => $reviewModelVersion !== '' ? $reviewModelVersion : 'gemini-2.0-flash',
+                            ':review_logic_type' => $reviewLogicType !== '' ? $reviewLogicType : 'balanced',
+                            ':review_tone' => $reviewTone !== '' ? $reviewTone : 'Professional',
                             ':is_active' => $isActive === 1 ? 1 : 0,
                             ':valid_until' => $validUntilDb,
                             ':id' => $clientId,
@@ -193,6 +200,38 @@ final class SuperAdminController
                     $flash = 'Only active clients can be impersonated.';
                 }
             }
+
+            if ($action === 'flush_ai_buffer') {
+                $clientId = (int)($_POST['client_id'] ?? 0);
+                if ($clientId > 0) {
+                    $exists = $pdo->prepare('SELECT id FROM clients WHERE id = :id LIMIT 1');
+                    $exists->execute([':id' => $clientId]);
+                    if ($exists->fetch()) {
+                        try {
+                            $ai = new AiReviewService($pdo);
+                            $r = $ai->flushUnusedBufferAndRefill($clientId);
+                            logAdminActivity(
+                                $pdo,
+                                $adminId,
+                                'FLUSH_AI_REVIEW_BUFFER',
+                                'client',
+                                $clientId,
+                                'Cleared unused pre-generated reviews and refilled buffer'
+                            );
+                            $target = AiReviewService::BUFFER_TARGET;
+                            $flash = 'Old buffer cleared. Removed ' . (int)$r['deleted'] . ' unused review(s). '
+                                . (int)$r['inserted'] . ' new review(s) generated toward the target of ' . $target . '.';
+                            if ((int)$r['inserted'] < $target) {
+                                $flash .= ' If the count is still low, check the AI gateway and storage/logs/ai_refill.log.';
+                            }
+                        } catch (Throwable $e) {
+                            $flash = 'Flush & regenerate failed: ' . $e->getMessage();
+                        }
+                    } else {
+                        $flash = 'Business not found.';
+                    }
+                }
+            }
         }
 
         $categories = $pdo->query("SELECT id, category_name FROM business_categories ORDER BY category_name ASC")->fetchAll();
@@ -201,7 +240,7 @@ final class SuperAdminController
             SELECT c.id, c.business_name, c.owner_name, c.email, c.mobile, c.extra_whatsapp_numbers,
                    COALESCE(c.daily_summary_whatsapp_enabled, 1) AS daily_summary_whatsapp_enabled,
                    c.address, c.google_place_id,
-                   c.custom_ai_api_key, c.review_model_version,
+                   c.custom_ai_api_key, c.review_model_version, c.review_logic_type, c.review_tone,
                    c.wallet_balance, c.subscription_valid_until, c.is_active, c.created_at, bc.category_name, c.category_id
             FROM clients c
             INNER JOIN business_categories bc ON bc.id = c.category_id
@@ -210,7 +249,7 @@ final class SuperAdminController
         } catch (Throwable) {
             $clients = $pdo->query("
             SELECT c.id, c.business_name, c.owner_name, c.email, c.mobile, c.address, c.google_place_id,
-                   c.custom_ai_api_key, c.review_model_version,
+                   c.custom_ai_api_key, c.review_model_version, c.review_logic_type, c.review_tone,
                    c.wallet_balance, c.subscription_valid_until, c.is_active, c.created_at, bc.category_name, c.category_id,
                    NULL AS extra_whatsapp_numbers, 1 AS daily_summary_whatsapp_enabled
             FROM clients c
@@ -218,13 +257,6 @@ final class SuperAdminController
             ORDER BY c.created_at DESC
         ")->fetchAll();
         }
-
-        // Kept out of the query above: its fallback drops other columns,
-        // and the edit form would then save those as blank.
-        $signupSources = (new SignupSourceService($pdo))->all();
-        $signupCounts = array_count_values($signupSources);
-        $adSources = (new AttributionService($pdo))->forAllClients();
-        $businessNames = array_column($clients, 'business_name', 'id');
 
         require __DIR__ . '/../views/admin/manage_businesses.php';
     }
@@ -1011,7 +1043,6 @@ final class SuperAdminController
         requireAdminLogin();
         $pdo = getPDO();
         $flash = '';
-        $error = '';
         $whatsappTestResult = null;
         $adminId = (int)$_SESSION['admin_id'];
 
@@ -1019,35 +1050,6 @@ final class SuperAdminController
             // Reject forged cross-site submissions before any state changes.
             csrfRequireValidToken();
             $action = (string)($_POST['action'] ?? '');
-            if ($action === 'confirm_testimonial' || $action === 'hide_testimonial') {
-                $key = (string)($_POST['testimonial_key'] ?? '');
-                $note = trim(mb_scrub((string)($_POST['confirmation'] ?? '')));
-                $saved = json_decode(getSystemSetting($pdo, 'landing_testimonials', '[]'), true);
-                $saved = array_combine(array_map('testimonialKey', is_array($saved) ? $saved : []), is_array($saved) ? $saved : []);
-                $confirmations = array_intersect_key(testimonialConfirmations($pdo), $saved);
-                if (!isset($saved[$key])) {
-                    $error = 'This testimonial was changed or removed. Please look at the list again.';
-                } elseif ($action === 'confirm_testimonial' && mb_strlen($note) < 10) {
-                    $error = 'Please write how you know this is a real customer, in at least 10 letters. The testimonial stays hidden.';
-                } else {
-                    unset($confirmations[$key]);
-                    if ($action === 'confirm_testimonial') {
-                        $confirmations[$key] = ['note' => mb_substr($note, 0, 500), 'admin_id' => $adminId, 'at' => date('Y-m-d H:i')];
-                    }
-                    upsertSystemSetting($pdo, TESTIMONIAL_CONFIRMATIONS, json_encode((object)$confirmations, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'json', $adminId);
-                    $who = testimonialFields($saved[$key])['name'];
-                    logAdminActivity(
-                        $pdo,
-                        $adminId,
-                        $action === 'confirm_testimonial' ? 'CONFIRM_TESTIMONIAL' : 'HIDE_TESTIMONIAL',
-                        'system_settings',
-                        null,
-                        'Testimonial by ' . $who . ($action === 'confirm_testimonial' ? ': ' . mb_substr($note, 0, 500) : '')
-                    );
-                    $flash = 'Testimonial by ' . $who . ($action === 'confirm_testimonial' ? ' is now on the homepage.' : ' is hidden.');
-                }
-            }
-
             if ($action === 'save_global_settings') {
                 $systemName = trim((string)($_POST['system_name'] ?? 'Krishna Review System'));
                 $supportMobile = trim((string)($_POST['support_mobile'] ?? ''));
@@ -1074,7 +1076,6 @@ final class SuperAdminController
                 upsertSystemSetting($pdo, 'system_name', $systemName !== '' ? $systemName : 'Krishna Review System', 'string', $adminId);
                 upsertSystemSetting($pdo, 'support_mobile', $supportMobile, 'string', $adminId);
                 upsertSystemSetting($pdo, 'helpline_number', $helplineNumber, 'string', $adminId);
-                upsertSystemSetting($pdo, 'public_whatsapp_number', trim((string)($_POST['public_whatsapp_number'] ?? '')), 'string', $adminId);
                 if ($masterApiKey !== '') {
                     upsertSystemSetting($pdo, 'master_api_key', $masterApiKey, 'string', $adminId);
                 }
@@ -1113,18 +1114,6 @@ final class SuperAdminController
                 if ($ga4 === '' || preg_match('/^G-[A-Z0-9]{4,20}$/i', $ga4)) {
                     upsertSystemSetting($pdo, 'ga4_measurement_id', strtoupper($ga4), 'string', $adminId);
                 }
-                $metaPixel = trim((string)($_POST['meta_pixel_id'] ?? ''));
-                $metaPixelValid = $metaPixel === '' || preg_match('/^[0-9]{5,20}$/', $metaPixel) === 1;
-                if ($metaPixelValid) {
-                    upsertSystemSetting($pdo, 'meta_pixel_id', $metaPixel, 'string', $adminId);
-                }
-                // Never shown again, so a blank box means "keep the saved one".
-                foreach (['ga4_api_secret', 'meta_capi_token'] as $secretKey) {
-                    $secret = trim((string)($_POST[$secretKey] ?? ''));
-                    if ($secret !== '') {
-                        upsertSystemSetting($pdo, $secretKey, $secret, 'string', $adminId);
-                    }
-                }
                 $gsc = trim((string)($_POST['google_site_verification'] ?? ''));
                 if ($gsc === '' || preg_match('/^[A-Za-z0-9_\-]{10,100}$/', $gsc)) {
                     upsertSystemSetting($pdo, 'google_site_verification', $gsc, 'string', $adminId);
@@ -1151,8 +1140,7 @@ final class SuperAdminController
                     }
                 }
 
-                $flash = 'Global settings saved successfully.'
-                    . ($metaPixelValid ? '' : ' The Meta Pixel ID was not saved: it must contain digits only.');
+                $flash = 'Global settings saved successfully.';
             }
 
             if ($action === 'save_razorpay_settings') {
@@ -1180,6 +1168,7 @@ final class SuperAdminController
                 $headline    = trim((string)($_POST['landing_hero_headline'] ?? ''));
                 $subheadline = trim((string)($_POST['landing_hero_subheadline'] ?? ''));
                 $videoUrl    = trim((string)($_POST['landing_hero_video_url'] ?? ''));
+                $offset      = (int)($_POST['landing_live_counter_offset'] ?? 0);
                 $demoToken   = trim((string)($_POST['landing_demo_qr_token'] ?? ''));
                 $showPricing = (int)(($_POST['landing_show_pricing'] ?? '0') === '1' ? 1 : 0);
 
@@ -1201,17 +1190,13 @@ final class SuperAdminController
                 upsertSystemSetting($pdo, 'landing_hero_headline',       $headline,    'string', $adminId);
                 upsertSystemSetting($pdo, 'landing_hero_subheadline',    $subheadline, 'string', $adminId);
                 upsertSystemSetting($pdo, 'landing_hero_video_url',      $videoUrl,    'string', $adminId);
-                foreach (LANDING_COUNTERS as $counter) {
-                    if (isset($_POST[$counter['setting']])) {
-                        upsertSystemSetting($pdo, $counter['setting'], (string)max(1, (int)$_POST[$counter['setting']]), 'int', $adminId);
-                    }
-                }
+                upsertSystemSetting($pdo, 'landing_live_counter_offset', (string)$offset, 'int', $adminId);
                 upsertSystemSetting($pdo, 'landing_demo_qr_token',       $demoToken,   'string', $adminId);
                 upsertSystemSetting($pdo, 'landing_show_pricing',        (string)$showPricing, 'bool', $adminId);
                 upsertSystemSetting($pdo, 'landing_testimonials',        json_encode($clean, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'json', $adminId);
 
                 logAdminActivity($pdo, $adminId, 'UPDATE_LANDING_CMS', 'system_settings', null, 'Updated public landing page CMS');
-                $flash = 'Landing page content saved. New or changed testimonials stay hidden until you confirm them below.';
+                $flash = 'Landing page content saved.';
             }
 
             if ($action === 'save_whatsapp_settings') {
@@ -1293,7 +1278,6 @@ final class SuperAdminController
         $systemName = getSystemSetting($pdo, 'system_name', APP_NAME);
         $supportMobile = getSystemSetting($pdo, 'support_mobile', '');
         $helplineNumber = getSystemSetting($pdo, 'helpline_number', $supportMobile);
-        $publicWhatsappNumber = getSystemSetting($pdo, 'public_whatsapp_number', '');
         $masterApiKey = getSystemSetting($pdo, 'master_api_key', BootstrapEnv::envString('GAPI_API_KEY', ''));
         $pricePerReview = max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
         $signupBonusAmount = max(0, (int)getSystemSetting($pdo, 'signup_bonus_amount', '0'));
@@ -1306,9 +1290,6 @@ final class SuperAdminController
         $legalAddress = (string)getSystemSetting($pdo, 'legal_address', '');
         $legalJurisdiction = (string)getSystemSetting($pdo, 'legal_jurisdiction', 'Gujarat, India');
         $ga4MeasurementId = (string)getSystemSetting($pdo, 'ga4_measurement_id', '');
-        $metaPixelId = (string)getSystemSetting($pdo, 'meta_pixel_id', '');
-        $ga4SecretSet = getSystemSetting($pdo, 'ga4_api_secret', '') !== '';
-        $metaTokenSet = getSystemSetting($pdo, 'meta_capi_token', '') !== '';
         $googleSiteVerification = (string)getSystemSetting($pdo, 'google_site_verification', '');
         $seoSocialImage = (string)getSystemSetting($pdo, 'seo_social_image', '');
         $defaultStandeeTemplateId = (int)getSystemSetting($pdo, 'default_welcome_standee_template_id', '0');
@@ -1351,57 +1332,17 @@ final class SuperAdminController
         $razorpayWebhookSet    = getSystemSetting($pdo, 'razorpay_webhook_secret', '') !== '';
 
         // Landing CMS.
-        $landingHeadline    = getSystemSetting($pdo, 'landing_hero_headline', '');
+        $landingHeadline    = getSystemSetting($pdo, 'landing_hero_headline', 'Get More 5-Star Google Reviews — Automatically.');
         $landingSubheadline = getSystemSetting($pdo, 'landing_hero_subheadline', '');
         $landingVideoUrl    = getSystemSetting($pdo, 'landing_hero_video_url', '');
-        $landingCounterValues = landingCounters($pdo);
-        $landingCounterMinimums = [];
-        foreach (array_keys(LANDING_COUNTERS) as $counterKey) {
-            $landingCounterMinimums[$counterKey] = landingCounterMinimum($pdo, $counterKey);
-        }
+        $landingCounterOffset = (int)getSystemSetting($pdo, 'landing_live_counter_offset', '0');
         $landingDemoToken   = getSystemSetting($pdo, 'landing_demo_qr_token', '');
         $landingShowPricing = (int)getSystemSetting($pdo, 'landing_show_pricing', '1') === 1;
         $landingTestimonialsRaw = getSystemSetting($pdo, 'landing_testimonials', '[]');
         $landingTestimonials = json_decode($landingTestimonialsRaw, true);
         if (!is_array($landingTestimonials)) { $landingTestimonials = []; }
-        $landingClaims = $this->homepageClaims($pdo, $landingTestimonials);
-        $testimonialConfirmations = testimonialConfirmations($pdo);
 
         require __DIR__ . '/../views/admin/global_settings.php';
-    }
-
-    /**
-     * Stored homepage texts the public page leaves out because they make a
-     * promise Google does not allow.
-     *
-     * @param array<int|string, mixed> $testimonials
-     * @return array<int, string>
-     */
-    private function homepageClaims(PDO $pdo, array $testimonials): array
-    {
-        $found = [];
-        $texts = [
-            'landing_hero_headline' => 'Hero headline',
-            'landing_hero_subheadline' => 'Hero sub-headline',
-            'homepage_how_it_works' => 'How It Works steps',
-            'landing_offer_text' => 'Offer text',
-            'seo_title' => 'SEO title',
-            'seo_description' => 'SEO description',
-            'seo_keywords' => 'SEO keywords',
-            'landing_faqs' => 'one or more FAQs',
-        ];
-        foreach ($texts as $key => $label) {
-            if (reviewClaimFound(getSystemSetting($pdo, $key, ''))) {
-                $found[] = $label;
-            }
-        }
-        foreach ($testimonials as $testimonial) {
-            if (withoutReviewClaims([$testimonial]) === []) {
-                $name = is_array($testimonial) ? trim((string)($testimonial['name'] ?? '')) : '';
-                $found[] = 'testimonial by ' . ($name !== '' ? $name : 'unnamed customer');
-            }
-        }
-        return $found;
     }
 
     /**
@@ -1432,13 +1373,9 @@ final class SuperAdminController
                 $isActive     = (int)(($_POST['is_active']  ?? '0') === '1' ? 1 : 0);
                 $sortOrder    = (int)($_POST['sort_order'] ?? 0);
                 $hasValidityCol = paymentPlansHaveDurationDays($pdo);
-                // Null when the form did not carry the switch: leave it alone.
-                $showOnWebsite = isset($_POST['show_on_website']) ? ($_POST['show_on_website'] === '1') : null;
 
                 if ($name === '' || $priceInr <= 0 || $credits <= 0) {
                     $error = 'Name, price and credits are required.';
-                } elseif ($credits + $bonusCredits > WalletService::MAX_BALANCE) {
-                    $error = 'A wallet cannot hold that many credits, so nobody could buy this plan. Credits plus bonus can be at most ' . number_format(WalletService::MAX_BALANCE) . '.';
                 } elseif ($action === 'create_plan') {
                     if ($hasValidityCol) {
                         $stmt = $pdo->prepare("
@@ -1466,11 +1403,7 @@ final class SuperAdminController
                             ':pop' => $isPopular, ':active' => $isActive, ':sort' => $sortOrder,
                         ]);
                     }
-                    $newPlanId = (int)$pdo->lastInsertId();
-                    if ($showOnWebsite !== null) {
-                        $this->setPlanOnWebsite($pdo, $newPlanId, $showOnWebsite);
-                    }
-                    logAdminActivity($pdo, $adminId, 'CREATE_PAYMENT_PLAN', 'payment_plans', $newPlanId, 'Created plan ' . $name);
+                    logAdminActivity($pdo, $adminId, 'CREATE_PAYMENT_PLAN', 'payment_plans', (int)$pdo->lastInsertId(), 'Created plan ' . $name);
                     $flash = 'Plan created successfully.';
                 } else {
                     if ($hasValidityCol) {
@@ -1503,9 +1436,6 @@ final class SuperAdminController
                             ':id' => $planId,
                         ]);
                     }
-                    if ($showOnWebsite !== null) {
-                        $this->setPlanOnWebsite($pdo, $planId, $showOnWebsite);
-                    }
                     logAdminActivity($pdo, $adminId, 'UPDATE_PAYMENT_PLAN', 'payment_plans', $planId, 'Updated plan ' . $name);
                     $flash = 'Plan updated successfully.';
                 }
@@ -1522,15 +1452,6 @@ final class SuperAdminController
                         ->execute([':s' => $newStatus, ':id' => $planId]);
                     logAdminActivity($pdo, $adminId, 'TOGGLE_PAYMENT_PLAN', 'payment_plans', $planId, "Set is_active={$newStatus}");
                     $flash = $newStatus === 1 ? 'Plan activated.' : 'Plan deactivated.';
-                }
-            }
-
-            if ($action === 'toggle_plan_website') {
-                $planId = (int)($_POST['plan_id'] ?? 0);
-                $show = (string)($_POST['show_on_website'] ?? '') === '1';
-                if ($planId > 0 && $this->setPlanOnWebsite($pdo, $planId, $show)) {
-                    logAdminActivity($pdo, $adminId, 'TOGGLE_PAYMENT_PLAN_WEBSITE', 'payment_plans', $planId, 'Set show_on_website=' . ($show ? '1' : '0'));
-                    $flash = $show ? 'The plan is now shown on the website.' : 'The plan is hidden from the website. Clients can still buy it from their Recharge page.';
                 }
             }
 
@@ -1563,26 +1484,12 @@ final class SuperAdminController
             : "SELECT id, name, description, price_inr, credits, bonus_credits, 30 AS duration_days, is_popular, is_active, sort_order, created_at
                FROM payment_plans ORDER BY sort_order ASC, price_inr ASC"
         )->fetchAll();
-        // plan id => 1/0, or null until the switch's migration has run.
-        $plansOnWebsite = paymentPlansHaveWebsiteSwitch($pdo)
-            ? $pdo->query('SELECT id, show_on_website FROM payment_plans')->fetchAll(PDO::FETCH_KEY_PAIR)
-            : null;
 
         $totalPaid    = (int)$pdo->query("SELECT COALESCE(SUM(amount_inr),0) s FROM payment_transactions WHERE status = 'paid'")->fetch()['s'];
         $countPaid    = (int)$pdo->query("SELECT COUNT(*) c FROM payment_transactions WHERE status = 'paid'")->fetch()['c'];
         $countAttempts = (int)$pdo->query("SELECT COUNT(*) c FROM payment_transactions")->fetch()['c'];
 
         require __DIR__ . '/../views/admin/payment_plans.php';
-    }
-
-    private function setPlanOnWebsite(PDO $pdo, int $planId, bool $show): bool
-    {
-        if (!paymentPlansHaveWebsiteSwitch($pdo)) {
-            return false;
-        }
-        $pdo->prepare('UPDATE payment_plans SET show_on_website = :s, updated_at = NOW() WHERE id = :id')
-            ->execute([':s' => $show ? 1 : 0, ':id' => $planId]);
-        return true;
     }
 
     /** @deprecated Subscription plans merged into Recharge Plans (validity days). */

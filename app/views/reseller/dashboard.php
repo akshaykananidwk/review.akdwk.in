@@ -47,7 +47,7 @@
       <div style="overflow:auto">
         <table>
           <thead>
-            <tr><th>Business</th><th>Email</th><th>Wallet</th><th>Total scans</th><th>Transfer credits</th></tr>
+            <tr><th>Business</th><th>Email</th><th>Wallet</th><th>Total scans</th><th>AI buffer</th><th>Transfer credits</th></tr>
           </thead>
           <tbody>
             <?php foreach ($clientRows as $c): ?>
@@ -56,6 +56,14 @@
                 <td><?= htmlspecialchars((string)$c['email']) ?></td>
                 <td><?= (int)$c['wallet_balance'] ?></td>
                 <td><?= (int)$c['scan_count'] ?></td>
+                <td>
+                  <form method="post" style="display:inline" onsubmit="return confirm('Clear unused AI reviews for this client and generate a fresh buffer of <?= (int)AiReviewService::BUFFER_TARGET ?>?')">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <input type="hidden" name="action" value="flush_ai_buffer">
+                    <input type="hidden" name="client_id" value="<?= (int)$c['id'] ?>">
+                    <button class="btn" type="submit" style="font-size:.85rem;padding:8px 12px">Flush &amp; regenerate</button>
+                  </form>
+                </td>
                 <td>
                   <form method="post" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">

@@ -42,7 +42,9 @@ require __DIR__ . '/partials/layout_head.php';
       <div><label>Google Place ID</label><input id="edit_place_id" name="google_place_id" required></div>
       <div><label>Address</label><textarea id="edit_address" name="address" required></textarea></div>
       <div><label>Custom API Key</label><input id="edit_custom_ai_api_key" name="custom_ai_api_key"></div>
-        <div><label>Spelling check AI model</label><select id="edit_review_model_version" name="review_model_version"><option value="gemini-2.0-flash">gemini-2.0-flash</option><option value="gemini-1.5-flash">gemini-1.5-flash</option><option value="gemini-1.5-pro">gemini-1.5-pro</option></select></div>
+        <div><label>AI Model Version</label><select id="edit_review_model_version" name="review_model_version"><option value="gemini-2.0-flash">gemini-2.0-flash</option><option value="gemini-1.5-flash">gemini-1.5-flash</option><option value="gemini-1.5-pro">gemini-1.5-pro</option></select></div>
+        <div><label>Review Logic Type</label><select id="edit_review_logic_type" name="review_logic_type"><option value="balanced">Balanced</option><option value="premium">Premium</option><option value="simple">Simple</option></select></div>
+        <div><label>Review Tone</label><select id="edit_review_tone" name="review_tone"><option value="Professional">Professional</option><option value="Friendly">Friendly</option><option value="Enthusiastic">Enthusiastic</option></select></div>
         <div><label>Status</label><select id="edit_is_active" name="is_active"><option value="1">Active</option><option value="0">Suspended</option></select></div>
       <div>
         <label>Plan expires on (valid until)</label>
@@ -58,14 +60,14 @@ require __DIR__ . '/partials/layout_head.php';
   <h3 style="margin:0 0 10px;color:var(--peacock)">Businesses</h3>
   <div style="overflow:auto">
     <table>
-      <thead><tr><th>ID</th><th>Business</th><th>Category</th><th>Spelling check model</th><th>Wallet</th><th>Valid until</th><th>Access</th><th>Mobile</th><th>Status</th><th>Registered</th><th>Came from</th><th>Ad source</th><th>Actions</th></tr></thead>
+      <thead><tr><th>ID</th><th>Business</th><th>Category</th><th>Engine</th><th>Wallet</th><th>Valid until</th><th>Access</th><th>Mobile</th><th>Status</th><th>Registered</th><th>Actions</th></tr></thead>
       <tbody>
         <?php foreach ($clients as $c): ?>
           <tr>
             <td><?= (int)$c['id'] ?></td>
             <td><strong><?= htmlspecialchars($c['business_name']) ?></strong><br><small><?= htmlspecialchars($c['email']) ?></small></td>
             <td><?= htmlspecialchars($c['category_name']) ?></td>
-            <td><?= htmlspecialchars((string)($c['review_model_version'] ?? 'gemini-2.0-flash')) ?></td>
+            <td><?= htmlspecialchars((string)($c['review_model_version'] ?? 'gemini-2.0-flash')) ?><br><small><?= htmlspecialchars((string)($c['review_logic_type'] ?? 'balanced')) ?> / <?= htmlspecialchars((string)($c['review_tone'] ?? 'Professional')) ?></small></td>
             <td><strong><?= (int)($c['wallet_balance'] ?? 0) ?></strong> credits</td>
             <td>
               <?php $vu = trim((string)($c['subscription_valid_until'] ?? '')); ?>
@@ -78,19 +80,6 @@ require __DIR__ . '/partials/layout_head.php';
             <td><?= htmlspecialchars((string)$c['mobile']) ?></td>
             <td><span class="status <?= (int)$c['is_active'] === 1 ? 'active':'suspended' ?>"><?= (int)$c['is_active'] === 1 ? 'Active':'Suspended' ?></span></td>
             <td><?= htmlspecialchars((string)$c['created_at']) ?></td>
-            <td>
-              <?php $sourceId = $signupSources[(int)$c['id']] ?? null; ?>
-              <?php if ($sourceId !== null): ?>
-                <strong><?= htmlspecialchars((string)($businessNames[$sourceId] ?? 'Deleted business')) ?></strong><br><small>ID <?= $sourceId ?></small>
-              <?php else: ?>
-                —
-              <?php endif; ?>
-              <?php $broughtIn = $signupCounts[(int)$c['id']] ?? 0; ?>
-              <?php if ($broughtIn > 0): ?>
-                <br><span class="status active">Brought <?= $broughtIn ?> sign-up<?= $broughtIn === 1 ? '' : 's' ?></span>
-              <?php endif; ?>
-            </td>
-            <td><?php $adSource = $adSources[(int)$c['id']] ?? []; require __DIR__ . '/partials/ad_source.php'; ?></td>
             <td>
               <div class="actions">
                 <button type="button" class="btn btn-edit"
@@ -106,10 +95,19 @@ require __DIR__ . '/partials/layout_head.php';
                   data-place="<?= htmlspecialchars($c['google_place_id'], ENT_QUOTES) ?>"
                   data-custom-ai-key="<?= htmlspecialchars((string)$c['custom_ai_api_key'], ENT_QUOTES) ?>"
                   data-review-model-version="<?= htmlspecialchars((string)($c['review_model_version'] ?? 'gemini-2.0-flash'), ENT_QUOTES) ?>"
+                  data-review-logic-type="<?= htmlspecialchars((string)($c['review_logic_type'] ?? 'balanced'), ENT_QUOTES) ?>"
+                  data-review-tone="<?= htmlspecialchars((string)($c['review_tone'] ?? 'Professional'), ENT_QUOTES) ?>"
                   data-is-active="<?= (int)$c['is_active'] ?>"
                   data-valid-until="<?= htmlspecialchars($vu, ENT_QUOTES) ?>">Edit</button>
 
                 <a class="btn btn-ghost" href="<?= APP_URL ?>/admin_wallet.php?client_id=<?= (int)$c['id'] ?>">Wallet</a>
+
+                <form method="post" style="display:inline" onsubmit="return confirm('Clear unused AI pre-generated reviews for this business and generate a fresh buffer of <?= (int)\AiReviewService::BUFFER_TARGET ?>? Used reviews stay on record.')">
+      <?= csrfField() ?>
+                  <input type="hidden" name="action" value="flush_ai_buffer">
+                  <input type="hidden" name="client_id" value="<?= (int)$c['id'] ?>">
+                  <button class="btn btn-edit" type="submit" title="Remove stale unused reviews and refill the AI buffer">Flush &amp; regenerate</button>
+                </form>
 
                 <form method="post">
       <?= csrfField() ?>
@@ -157,6 +155,8 @@ document.querySelectorAll('.btn-edit').forEach(function(btn){
     document.getElementById('edit_place_id').value = this.dataset.place;
     document.getElementById('edit_custom_ai_api_key').value = this.dataset.customAiKey || '';
     document.getElementById('edit_review_model_version').value = this.dataset.reviewModelVersion || 'gemini-2.0-flash';
+    document.getElementById('edit_review_logic_type').value = this.dataset.reviewLogicType || 'balanced';
+    document.getElementById('edit_review_tone').value = this.dataset.reviewTone || 'Professional';
     document.getElementById('edit_is_active').value = this.dataset.isActive || '1';
     var vud = document.getElementById('edit_subscription_valid_until');
     if (vud) vud.value = this.dataset.validUntil || '';

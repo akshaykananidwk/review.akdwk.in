@@ -25,9 +25,9 @@ require __DIR__ . '/partials/layout_head.php';
   <section class="card kpi-card"><div class="l">Total Clients</div><div class="v"><?= (int)$totalClients ?></div></section>
   <section class="card kpi-card"><div class="l">Active Clients</div><div class="v"><?= (int)$totalActiveClients ?></div></section>
   <section class="card kpi-card"><div class="l">Suspended Clients</div><div class="v"><?= (int)$totalSuspendedClients ?></div></section>
-  <section class="card kpi-card"><div class="l">Total QR Scans</div><div class="v"><?= (int)$totalScans ?></div></section>
-  <section class="card kpi-card"><div class="l">Customers Sent to Google</div><div class="v"><?= (int)$totalRedirected ?></div></section>
-  <section class="card kpi-card"><div class="l">Private Messages to Businesses</div><div class="v"><?= (int)$totalInternalFeedback ?></div></section>
+  <section class="card kpi-card"><div class="l">Total Reviews Generated</div><div class="v"><?= (int)$totalReviewsGenerated ?></div></section>
+  <section class="card kpi-card"><div class="l">Total 4/5 Star Redirects</div><div class="v"><?= (int)$totalRedirected ?></div></section>
+  <section class="card kpi-card"><div class="l">Total 1-3 Star Feedbacks</div><div class="v"><?= (int)$totalInternalFeedback ?></div></section>
 </div>
 
 <?php require __DIR__ . '/partials/layout_foot.php'; ?>

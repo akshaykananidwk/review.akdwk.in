@@ -11,12 +11,10 @@ if (!isset($activeMenu)) {
 $adminMenu = [
     ['key' => 'dashboard',     'label' => 'Dashboard',          'href' => APP_URL . '/super_admin.php',                'icon' => 'D'],
     ['key' => 'businesses',    'label' => 'Manage Businesses',  'href' => APP_URL . '/admin_businesses.php',           'icon' => 'B'],
-    ['key' => 'active_clients', 'label' => 'Active Clients',    'href' => APP_URL . '/admin_active_clients.php',       'icon' => '☎'],
     ['key' => 'categories',    'label' => 'Categories & Facilities', 'href' => APP_URL . '/admin_category_facilities.php', 'icon' => 'C'],
     ['key' => 'standee_tpl',   'label' => 'Standee Templates',  'href' => APP_URL . '/admin_standee_templates.php',    'icon' => 'T'],
     ['key' => 'reports',       'label' => 'Reports',            'href' => APP_URL . '/admin_reports.php',              'icon' => 'R'],
     ['key' => 'plans',         'label' => 'Recharge Plans',     'href' => APP_URL . '/admin_payment_plans.php',        'icon' => '₹'],
-    ['key' => 'payments',      'label' => 'Payments',           'href' => APP_URL . '/admin_payments.php',             'icon' => 'P'],
     ['key' => 'reseller_wallet','label' => 'Reseller Wallets', 'href' => APP_URL . '/admin_reseller_wallet.php',      'icon' => 'W'],
     ['key' => 'create_reseller','label' => 'Create Reseller', 'href' => APP_URL . '/admin_create_reseller.php',      'icon' => '+'],
     ['key' => 'global',        'label' => 'Global Settings',    'href' => APP_URL . '/admin_global_settings.php',      'icon' => 'G'],

@@ -12,7 +12,6 @@ require_once __DIR__ . '/../helpers/settings_helper.php';
  *   - createOrder()              -> POST /v1/orders, returns order data
  *   - verifyPaymentSignature()   -> HMAC SHA256 of "{order_id}|{payment_id}"
  *   - verifyWebhookSignature()   -> HMAC SHA256 of raw body with webhook secret
- *   - fetchOrderPayments()       -> GET /v1/orders/{id}/payments
  *   - fetchPayment()             -> GET /v1/payments/{id} (used as a defence
  *                                   in depth when verifying)
  *
@@ -108,24 +107,6 @@ final class RazorpayService
             return ['ok' => false, 'status' => $resp['status'], 'payment' => null, 'error' => 'Invalid payment response.'];
         }
         return ['ok' => true, 'status' => $resp['status'], 'payment' => $payment, 'error' => null];
-    }
-
-    /**
-     * Every payment attempt made for an order. Read-only.
-     *
-     * @return array{ok:bool, status:int, payments:array<int, mixed>, error:?string}
-     */
-    public function fetchOrderPayments(string $orderId): array
-    {
-        $resp = $this->httpJson('GET', '/v1/orders/' . rawurlencode($orderId) . '/payments', null);
-        if (!$resp['ok']) {
-            return ['ok' => false, 'status' => $resp['status'], 'payments' => [], 'error' => $resp['error']];
-        }
-        $items = json_decode($resp['body'], true)['items'] ?? null;
-        if (!is_array($items)) {
-            return ['ok' => false, 'status' => $resp['status'], 'payments' => [], 'error' => 'Invalid payments response.'];
-        }
-        return ['ok' => true, 'status' => $resp['status'], 'payments' => $items, 'error' => null];
     }
 
     /**
