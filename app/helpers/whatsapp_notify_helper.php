@@ -29,7 +29,10 @@ function whatsapp_collect_notify_numbers(PDO $pdo, string $primaryMobile, ?strin
         }
     }
 
-    return array_keys($seen);
+    // PHP turns an all-digit array key into an integer, and the senders
+    // take a string under strict types: without this cast every message to
+    // these numbers died with a TypeError.
+    return array_map('strval', array_keys($seen));
 }
 
 /**

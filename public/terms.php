@@ -5,8 +5,8 @@ declare(strict_types=1);
  * Terms & Conditions.
  *
  * Written against how this system actually behaves — wallet credits,
- * per-review charging, plan validity, the 1–3 star private feedback
- * split — so the terms and the product agree.
+ * per-review charging, plan validity, the private feedback and Google
+ * choices — so the terms and the product agree.
  */
 
 require_once __DIR__ . '/../app/config/config.php';
@@ -79,12 +79,12 @@ ob_start();
 <p>We give your business a QR standee. When a customer scans it:</p>
 <ul>
   <li>They are asked to rate their experience from 1 to 5 stars.</li>
-  <li><strong>4–5 stars:</strong> they are shown ready-made review text and sent to your Google review page, where they choose whether to post it.</li>
-  <li><strong>1–3 stars:</strong> they are asked for private feedback, which reaches you only. It is never posted to Google.</li>
+  <li><strong>4–5 stars:</strong> they write a review in their own words, with optional help from a spelling check or a sample text they can change, and are sent to your Google review page, where they choose whether to post it.</li>
+  <li><strong>1–3 stars:</strong> they choose between writing to you privately and writing on your Google review page. A private message reaches you only; we never post it to Google.</li>
 </ul>
 <p>
-  This routing is a convenience for the customer, not a gate: nothing stops a dissatisfied customer
-  reviewing you publicly if they wish, and we never ask them not to.
+  Google does not allow a business to ask only its happy customers for a review, so we do not hide
+  the Google page from anyone because of the rating they gave.
 </p>
 
 <h2 id="account">3. Your account</h2>
@@ -100,15 +100,15 @@ ob_start();
 <p>The service is paid, and works like a mobile recharge:</p>
 <ul>
   <li>You top up your wallet with <strong>credits</strong>.</li>
-  <li><strong>One credit is used each time a customer is served a ready review.</strong> Collecting private 1–3 star feedback costs nothing.</li>
+  <li><strong>One credit is used each time a customer gives 4–5 stars and the review step opens.</strong> A 1–3 star visit costs nothing, whether the customer writes to you or on Google.</li>
   <li>Each recharge also carries <strong>validity days</strong>. While your plan is valid your QR works; when it lapses, scanning stops until you recharge. Recharging while still valid adds to the remaining days rather than replacing them.</li>
   <li>Prices are shown in Indian Rupees on the recharge page and may change; a change never affects credits you have already bought.</li>
   <li>Credits have no cash value, cannot be transferred between accounts, and cannot be exchanged for money.</li>
 </ul>
 <p>
-  If a customer is shown review text and then abandons the page, the credit is still used — the
-  service was delivered. If a customer drops their rating to 1–3 stars after text was shown, the
-  credit is returned to your wallet automatically.
+  If a customer reaches the review step and then abandons the page, the credit is still used — the
+  service was delivered. If a customer drops their rating to 1–3 stars after that, the credit is
+  returned to your wallet automatically.
 </p>
 
 <h2 id="refund">5. Refunds</h2>

@@ -36,7 +36,7 @@ if (!is_array($howItWorks) || empty($howItWorks)) {
     $howItWorks = [
         'Customer scans your QR code',
         'They tap a star rating (1-5)',
-        '5-stars go to Google, low ratings stay private',
+        'They write on Google, or tell you privately',
     ];
 }
 
@@ -106,7 +106,7 @@ $seoDescription = getSystemSetting(
     $pdo,
     'seo_description',
     'Get more 5-star Google reviews automatically with a smart QR code standee, AI review generator, '
-    . 'star-rating gating and daily WhatsApp reports. Simple wallet pricing for shops, hotels '
+    . 'private feedback and daily WhatsApp reports. Simple wallet pricing for shops, hotels '
     . 'and services across Gujarat — pay only for the reviews you collect.'
 );
 $seoKeywords = getSystemSetting(
@@ -138,10 +138,10 @@ $faqsRaw = getSystemSetting($pdo, 'landing_faqs', '');
 $faqs = json_decode($faqsRaw, true);
 if (!is_array($faqs) || $faqs === []) {
     $faqs = [
-        ['q' => 'What is a Google review QR code stand?', 'a' => 'It is a printed standee with a unique QR code for your business. Customers scan it, tap a star rating, and 4–5 star customers are guided straight to your Google review page — so your Google profile grows automatically.'],
-        ['q' => 'How does the AI review generator work?', 'a' => 'The system keeps a ready buffer of natural, category-aware review texts for your business. A happy customer just taps once — no typing needed — and posts the review on Google in seconds.'],
-        ['q' => 'What happens when a customer gives 1–3 stars?', 'a' => 'Low ratings are captured privately as internal feedback and never pushed to Google. You see the feedback in your dashboard and can fix the issue — your public rating only goes up.'],
-        ['q' => 'How does the pricing work?', 'a' => 'It is a wallet, like a mobile recharge. You top up credits and one credit is used each time a customer is served a ready review. There is no monthly contract and no setup fee, so a quiet month simply costs you less.'],
+        ['q' => 'What is a Google review QR code stand?', 'a' => 'It is a printed standee with a unique QR code for your business. Customers scan it, tap a star rating, and can go straight to your Google review page — no searching for your business first.'],
+        ['q' => 'How does the AI review generator work?', 'a' => 'Your customer writes a few words in any language, and the AI corrects the spelling without adding anything they did not say. A customer who is not sure what to write can open a sample text and change it before posting.'],
+        ['q' => 'What happens when a customer gives 1–3 stars?', 'a' => 'They choose: write to you privately, or write on Google. A private message reaches you on WhatsApp and stays in your dashboard, so you can put things right quickly. Google does not allow showing its review page only to happy customers, so everyone gets the choice.'],
+        ['q' => 'How does the pricing work?', 'a' => 'It is a wallet, like a mobile recharge. You top up credits and one credit is used each time a customer gives 4–5 stars and the review step opens. A 1–3 star visit costs nothing. There is no monthly contract and no setup fee, so a quiet month simply costs you less.'],
         ['q' => 'Do I need any technical knowledge?', 'a' => 'No. Register your business, download your print-ready QR standee, and place it on your counter. Everything else — review flow, WhatsApp reports, analytics — runs automatically.'],
         ['q' => 'Do I have to pay before I can start?', 'a' => ($trialPeriod !== null
             ? 'New businesses get ' . $trialPeriod['en'] . ' to try the system, and recharge when it ends.'
@@ -470,7 +470,7 @@ $jsonLd = [
   <div class="container">
     <div class="section-eyebrow">Why Choose Us</div>
     <h2 class="section-title">Built specifically for local businesses</h2>
-    <p class="section-sub">From a chai stall to a luxury hotel — our review engine handles the full journey: customer → QR → smart gating → Google profile.</p>
+    <p class="section-sub">From a chai stall to a luxury hotel — our review engine handles the full journey: customer → QR → review or private feedback → Google profile.</p>
     <div class="features-grid">
       <div class="feature">
         <div class="ico">QR</div>
@@ -479,18 +479,18 @@ $jsonLd = [
       </div>
       <div class="feature">
         <div class="ico">AI</div>
-        <h3>AI Review Generator</h3>
-        <p>Pre-built buffer of category-aware, human-sounding reviews. Customers tap and post — no thinking required.</p>
+        <h3>AI Writing Help</h3>
+        <p>Customers write in their own words and the AI fixes the spelling. A sample text is one tap away for anyone who is stuck.</p>
       </div>
       <div class="feature">
         <div class="ico">★</div>
-        <h3>Smart Star Gating</h3>
-        <p>5-stars go straight to Google. 1-3 stars stay private as internal feedback. Your public rating only goes up.</p>
+        <h3>Private Feedback Inbox</h3>
+        <p>An unhappy customer can write to you directly. You get a WhatsApp message and can put it right the same day.</p>
       </div>
       <div class="feature">
         <div class="ico">₹</div>
         <h3>Wallet-Based Pricing</h3>
-        <p>Pay only for what you use. Recharge via UPI/Card. Sign-up bonus credits get you started immediately.</p>
+        <p>Pay only for what you use. Recharge via UPI/Card.<?= $signupBonusCredits > 0 ? ' Sign-up bonus credits get you started immediately.' : '' ?></p>
       </div>
       <div class="feature">
         <div class="ico">📊</div>
@@ -611,7 +611,7 @@ $jsonLd = [
   <div class="container">
     <div class="cta-band">
       <h2>Ready to get more 5-star Google reviews?</h2>
-      <p>Register your business, claim your sign-up bonus, and download your QR standee in under 2 minutes.</p>
+      <p>Register your business<?= $signupBonusCredits > 0 ? ', claim your sign-up bonus,' : '' ?> and download your QR standee in under 2 minutes.</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
         <a href="<?= APP_URL ?>/register.php" class="btn btn-primary btn-lg">Create Your Account →</a>
         <?php if ($helplineNumber !== ''): ?>

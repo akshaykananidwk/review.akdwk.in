@@ -1,6 +1,16 @@
 <?php
 declare(strict_types=1);
 
+// Point the application's own getPDO() at the throwaway database too.
+// Without this, code that connects for itself (the rate limiter) had no
+// database during integration tests - or, on a server, the real one.
+if ((string)getenv('TEST_DB_NAME') !== '') {
+    putenv('DB_HOST=' . (getenv('TEST_DB_HOST') ?: '127.0.0.1'));
+    putenv('DB_NAME=' . getenv('TEST_DB_NAME'));
+    putenv('DB_USER=' . getenv('TEST_DB_USER'));
+    putenv('DB_PASSWORD=' . getenv('TEST_DB_PASSWORD'));
+}
+
 /**
  * Test harness: assertions, suite grouping, and an optional throwaway
  * database connection for integration tests.

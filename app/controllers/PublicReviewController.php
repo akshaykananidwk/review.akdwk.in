@@ -9,6 +9,7 @@ require_once __DIR__ . '/../services/AiReviewService.php';
 require_once __DIR__ . '/../helpers/subscription_helper.php';
 require_once __DIR__ . '/../helpers/rate_limit_helper.php';
 require_once __DIR__ . '/../services/WalletService.php';
+require_once __DIR__ . '/../services/CustomerFeedbackService.php';
 require_once __DIR__ . '/../services/Logger.php';
 
 /**
@@ -119,7 +120,13 @@ final class PublicReviewController
             return;
         }
 
-        $s = $pdo->prepare("SELECT id FROM review_sessions WHERE session_uuid = :u LIMIT 1");
+        $s = $pdo->prepare("
+            SELECT rs.id, c.google_place_id, c.wallet_balance
+            FROM review_sessions rs
+            INNER JOIN clients c ON c.id = rs.client_id
+            WHERE rs.session_uuid = :u
+            LIMIT 1
+        ");
         $s->execute([':u' => $sessionUuid]);
         $session = $s->fetch();
         if (!$session) {
@@ -139,7 +146,85 @@ final class PublicReviewController
         $u = $pdo->prepare("UPDATE review_sessions SET customer_rating = :r, flow_type = :f, rating_submitted_at = NOW() WHERE id = :id");
         $u->execute([':r' => $rating, ':f' => $flowType, ':id' => (int)$session['id']]);
 
-        echo json_encode(['ok' => true, 'path' => $rating <= 3 ? 'feedback' : 'positive']);
+        if ($rating > 3) {
+            echo json_encode(['ok' => true, 'path' => 'positive']);
+            return;
+        }
+
+        // Google does not allow asking only happy customers for a review,
+        // so a low rating is offered Google as well, beside the private
+        // form. It is not billed. When the wallet is too low to serve a
+        // 4-5 star customer the button is withheld here too: otherwise a
+        // business that ran out of credits would collect only its
+        // complaints on Google.
+        $googleUrl = (int)$session['wallet_balance'] >= $this->getPricePerReview($pdo)
+            ? $this->googleReviewUrl((string)$session['google_place_id'])
+            : null;
+        echo json_encode(['ok' => true, 'path' => 'feedback', 'google_review_url' => $googleUrl]);
+    }
+
+    /**
+     * Note that a 1-3 star customer chose to write on Google. Tracking
+     * only: no charge, and the page follows the link whatever happens here.
+     */
+    public function recordGoogleChoiceAjax(): void
+    {
+        header('Content-Type: application/json');
+        $sessionUuid = trim($_POST['session_uuid'] ?? '');
+        if ($sessionUuid === '') {
+            echo json_encode(['ok' => false, 'message' => 'Invalid request.']);
+            return;
+        }
+        if (!$this->enforcePublicRateLimit('review_complete', $sessionUuid, 10, 300)) {
+            return;
+        }
+        getPDO()->prepare("
+            UPDATE review_sessions
+            SET redirected_to_google = 1, completed_at = COALESCE(completed_at, NOW())
+            WHERE session_uuid = :u AND customer_rating BETWEEN 1 AND 3
+        ")->execute([':u' => $sessionUuid]);
+        echo json_encode(['ok' => true]);
+    }
+
+    /**
+     * Correct the spelling and grammar of what the customer typed.
+     *
+     * Only for a visit that has already been served (and billed) as a
+     * 4-5 star visit, so the AI quota cannot be spent anonymously. Never
+     * billed again. On any failure the customer keeps their own wording.
+     */
+    public function polishReviewAjax(): void
+    {
+        header('Content-Type: application/json');
+        $pdo = getPDO();
+        $sessionUuid = trim($_POST['session_uuid'] ?? '');
+        $text = trim(mb_scrub((string)($_POST['review_text'] ?? '')));
+        if ($sessionUuid === '' || $text === '') {
+            echo json_encode(['ok' => false, 'message' => 'Please write a few words first.']);
+            return;
+        }
+        if (mb_strlen($text) > AiReviewService::POLISH_MAX_CHARS) {
+            echo json_encode(['ok' => false, 'message' => 'This text is too long to check. You can still post it as it is.']);
+            return;
+        }
+        if (!$this->enforcePublicRateLimit('review_polish', $sessionUuid, 5, 60)) {
+            return;
+        }
+
+        $s = $pdo->prepare('SELECT id, client_id, customer_rating FROM review_sessions WHERE session_uuid = :u LIMIT 1');
+        $s->execute([':u' => $sessionUuid]);
+        $session = $s->fetch();
+        if (!$session || (int)$session['customer_rating'] < 4 || !$this->sessionAlreadyBilled($pdo, (int)$session['id'])) {
+            echo json_encode(['ok' => false, 'message' => 'Invalid request.']);
+            return;
+        }
+
+        $polished = (new AiReviewService($pdo))->polishCustomerText((int)$session['client_id'], $text);
+        if ($polished === null) {
+            echo json_encode(['ok' => false, 'message' => 'Could not check the spelling right now. You can post your text as it is.']);
+            return;
+        }
+        echo json_encode(['ok' => true, 'review_text' => $polished], JSON_UNESCAPED_UNICODE);
     }
 
     public function submitFeedbackAjax(): void
@@ -147,11 +232,17 @@ final class PublicReviewController
         header('Content-Type: application/json');
         $pdo = getPDO();
         $sessionUuid = trim($_POST['session_uuid'] ?? '');
-        $name = trim($_POST['name'] ?? '');
-        $mobile = trim($_POST['mobile'] ?? '');
-        $feedbackText = trim($_POST['feedback_text'] ?? '');
+        $name = trim(mb_scrub((string)($_POST['name'] ?? '')));
+        $mobile = trim(mb_scrub((string)($_POST['mobile'] ?? '')));
+        $feedbackText = trim(mb_scrub((string)($_POST['feedback_text'] ?? '')));
         if ($sessionUuid === '' || $feedbackText === '') {
             echo json_encode(['ok' => false, 'message' => 'Feedback text is required.']);
+            return;
+        }
+
+        // Each message now reaches the owner's phone, so the endpoint is
+        // capped like the other public ones.
+        if (!$this->enforcePublicRateLimit('review_feedback', $sessionUuid, 6, 120)) {
             return;
         }
 
@@ -163,20 +254,22 @@ final class PublicReviewController
             return;
         }
 
-        $i = $pdo->prepare("
-            INSERT INTO internal_feedback (review_session_id, client_id, rating, customer_name, customer_mobile, feedback_text, status, created_at)
-            VALUES (:s,:c,:r,:n,:m,:f,'new',NOW())
-        ");
-        $i->execute([
-            ':s' => (int)$session['id'],
-            ':c' => (int)$session['client_id'],
-            ':r' => (int)$session['customer_rating'],
-            ':n' => $name ?: null,
-            ':m' => $mobile ?: null,
-            ':f' => $feedbackText,
-        ]);
+        $feedback = new CustomerFeedbackService($pdo);
+        $feedbackId = $feedback->store(
+            (int)$session['id'],
+            (int)$session['client_id'],
+            (int)$session['customer_rating'],
+            $name,
+            $mobile,
+            $feedbackText
+        );
+        if ($feedbackId === 0) {
+            echo json_encode(['ok' => true, 'message' => 'Your feedback was already sent. Thank you.']);
+            return;
+        }
 
         $pdo->prepare("UPDATE review_sessions SET completed_at = NOW() WHERE id = :id")->execute([':id' => (int)$session['id']]);
+        $feedback->queueOwnerAlert($feedbackId);
         echo json_encode(['ok' => true, 'message' => 'Thank you for your feedback.']);
     }
 
@@ -721,12 +814,31 @@ final class PublicReviewController
             ], $e);
         }
 
+        // The wording the customer settled on, for the business's own
+        // dashboard. Kept apart from the update above so a failure here
+        // cannot lose the completion.
+        $finalText = trim(mb_scrub((string)($_POST['review_text'] ?? '')));
+        if ($finalText !== '') {
+            try {
+                $pdo->prepare('UPDATE review_sessions SET customer_review_text = :t WHERE id = :id')
+                    ->execute([':t' => mb_substr($finalText, 0, 4000), ':id' => (int)$session['id']]);
+            } catch (Throwable $e) {
+                Logger::warning(Logger::CH_APP, 'Could not record the customer review text', [
+                    'session_id' => (int)$session['id'],
+                ], $e);
+            }
+        }
+
         echo json_encode([
             'ok' => true,
             'used' => true,
-            'google_review_url' => 'https://search.google.com/local/writereview?placeid='
-                . urlencode((string)$session['google_place_id']),
+            'google_review_url' => $this->googleReviewUrl((string)$session['google_place_id']),
         ]);
+    }
+
+    private function googleReviewUrl(string $placeId): string
+    {
+        return 'https://search.google.com/local/writereview?placeid=' . urlencode($placeId);
     }
 
     /**

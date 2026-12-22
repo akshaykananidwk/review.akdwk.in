@@ -100,7 +100,8 @@ ob_start();
 <h3>From customers who scan a QR standee</h3>
 <ul>
   <li>The star rating given</li>
-  <li>For a rating of 1–3 stars: the written feedback, and optionally a name and mobile number if the customer chooses to enter them. This feedback goes <strong>only</strong> to the business — it is never posted publicly.</li>
+  <li>For a rating of 1–3 stars: the written feedback, and optionally a name and mobile number if the customer chooses to enter them. This feedback goes <strong>only</strong> to the business, in its panel and by WhatsApp — it is never posted publicly.</li>
+  <li>For a rating of 4–5 stars: the review text the customer copies to take to Google. If they ask for a spelling check, that text is sent to Google's Gemini service to be corrected.</li>
   <li>Technical details of the visit: the time, the QR code scanned, and whether the review was completed</li>
 </ul>
 <p>
@@ -146,7 +147,7 @@ ob_start();
   <thead><tr><th>Service</th><th>What reaches them</th><th>What for</th></tr></thead>
   <tbody>
     <tr><td>Razorpay</td><td>Name, email, mobile, amount</td><td>Taking the payment</td></tr>
-    <tr><td>Google (Gemini AI)</td><td>Business name, city, category and facilities — <em>no customer personal data</em></td><td>Writing the suggested review text</td></tr>
+    <tr><td>Google (Gemini AI)</td><td>Business name, city, category and facilities; and, only when a customer taps the spelling check, the review text they typed — never their name or mobile number</td><td>Writing the sample review text and correcting spelling</td></tr>
     <tr><td>WhatsApp message gateway</td><td>Mobile number and the message</td><td>Sending alerts and receipts</td></tr>
     <tr><td>Google Analytics</td><td>Anonymised page-view data</td><td>Only if you accept analytics cookies</td></tr>
     <tr><td>Our hosting provider</td><td>Everything stored, as part of hosting</td><td>Running the service</td></tr>

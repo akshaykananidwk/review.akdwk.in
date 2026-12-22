@@ -9,7 +9,7 @@ $systemName     = getSystemSetting($pdo, 'system_name', defined('APP_NAME') ? AP
 $helplineNumber = getSystemSetting($pdo, 'helpline_number', getSystemSetting($pdo, 'support_mobile', ''));
 $helplineTel    = preg_replace('/[^0-9+]/', '', $helplineNumber) ?? '';
 
-// Pre-canned demo reviews shown when the user picks 5 stars.
+// Sample texts for the demo's 4-5 star step.
 $demoReviews = [
     "Absolutely fantastic experience! The staff was incredibly welcoming and the service was top-notch from start to finish. Highly recommended for anyone looking for quality and professionalism in our area.",
     "I have been a regular customer for over a year now and they have never disappointed. The quality is consistent, prices are fair, and the team always goes out of their way to help. 5 stars well deserved!",
@@ -108,62 +108,69 @@ stars.forEach(function(s){
   });
 });
 
+const registerCta = `
+  <div style="margin-top:18px">
+    <a href="<?= APP_URL ?>/register.php" class="btn btn-primary">Get this for my business →</a>
+  </div>`;
+
+function showGoogleEnd() {
+  stage.innerHTML = `
+    <div class="ok-badge">✅ In the real system, your business page on Google opens here and the customer pastes the review.</div>
+    ${registerCta}
+  `;
+}
+
 function renderStage(rating) {
   if (rating >= 4) {
-    const review = reviews[Math.floor(Math.random() * reviews.length)];
+    const sample = reviews[Math.floor(Math.random() * reviews.length)];
     stage.innerHTML = `
-      <div style="font-weight:700;color:#16a34a;font-size:1.05rem;text-align:left">★★★★★ Thank you! Here's a ready review you can post:</div>
-      <div class="review-box" id="reviewText">${escapeHtml(review)}</div>
+      <label for="demoText" style="display:block;font-weight:700;color:var(--ink);font-size:1.05rem;text-align:left">Write your review</label>
+      <div class="feedback-form" style="margin-top:10px">
+        <textarea id="demoText" placeholder="What was good? What could be better?"></textarea>
+      </div>
       <div class="actions">
-        <button type="button" class="btn btn-ghost" id="copyBtn">📋 Copy Review</button>
-        <button type="button" class="btn btn-primary" id="postBtn">📤 Post on Google →</button>
+        <button type="button" class="btn btn-ghost" id="sampleBtn">Show a sample text</button>
+        <button type="button" class="btn btn-primary" id="postBtn">Continue to Google →</button>
       </div>
       <div style="margin-top:12px;font-size:.85rem;color:#64748b;text-align:left">
-        💡 In the real system, the AI generates this from your business category &amp; tone, then opens the customer's Google review form pre-filled.
+        In the real system the customer can also tap once to correct their spelling. The AI adds nothing they did not write.
       </div>
     `;
-    document.getElementById('copyBtn').addEventListener('click', function(){
-      navigator.clipboard.writeText(review).then(function(){
-        document.getElementById('copyBtn').textContent = '✅ Copied!';
-      });
-    });
-    document.getElementById('postBtn').addEventListener('click', function(){
-      stage.innerHTML = `
-        <div class="ok-badge">✅ In production, the customer is redirected to Google to post this review on your business profile.</div>
-        <div style="margin-top:18px">
-          <a href="<?= APP_URL ?>/register.php" class="btn btn-primary">Get this for my business →</a>
-        </div>
-      `;
-    });
+    const text = document.getElementById('demoText');
+    const post = document.getElementById('postBtn');
+    const label = function(){ post.textContent = text.value.trim() ? 'Copy & Post on Google →' : 'Continue to Google →'; };
+    text.addEventListener('input', label);
+    document.getElementById('sampleBtn').addEventListener('click', function(){ text.value = sample; label(); });
+    post.addEventListener('click', showGoogleEnd);
   } else {
     stage.innerHTML = `
-      <div style="font-weight:700;color:#b91c1c;font-size:1.02rem;text-align:left">We're sorry your experience wasn't perfect.</div>
-      <div style="color:#475569;text-align:left;margin-top:6px">Please share what went wrong — this stays private with the business owner and never reaches Google.</div>
-      <div class="feedback-form" style="margin-top:14px">
-        <textarea placeholder="Tell us what we could improve…"></textarea>
+      <div style="font-weight:700;color:var(--ink);font-size:1.02rem;text-align:left">Where would you like to share this?</div>
+      <div class="actions">
+        <button type="button" class="btn btn-ghost" id="ownerBtn">Tell the owner privately</button>
+        <button type="button" class="btn btn-ghost" id="lowGoogleBtn">Write on Google</button>
+      </div>
+      <div class="feedback-form" id="fbForm" style="margin-top:14px" hidden>
+        <textarea id="demoFb" aria-label="Your feedback" placeholder="Tell us what went wrong"></textarea>
         <div class="actions">
-          <button type="button" class="btn btn-dark" id="sendFb">Send Private Feedback</button>
+          <button type="button" class="btn btn-dark" id="sendFb">Send to the owner</button>
         </div>
       </div>
       <div style="margin-top:12px;font-size:.85rem;color:#64748b;text-align:left">
-        💡 This is the smart-gating system. 1-3 star feedback stays internal so your public Google rating only goes up.
+        The customer decides. A private message reaches the owner on WhatsApp, so it can be put right quickly.
       </div>
     `;
+    document.getElementById('lowGoogleBtn').addEventListener('click', showGoogleEnd);
+    document.getElementById('ownerBtn').addEventListener('click', function(){
+      document.getElementById('fbForm').hidden = false;
+      document.getElementById('demoFb').focus();
+    });
     document.getElementById('sendFb').addEventListener('click', function(){
       stage.innerHTML = `
-        <div class="ok-badge">🙏 Thank you! In the real system, this private feedback is delivered to the business owner over email/dashboard.</div>
-        <div style="margin-top:18px">
-          <a href="<?= APP_URL ?>/register.php" class="btn btn-primary">Get this for my business →</a>
-        </div>
+        <div class="ok-badge">🙏 In the real system, the owner gets this on WhatsApp and in their dashboard.</div>
+        ${registerCta}
       `;
     });
   }
-}
-
-function escapeHtml(s){
-  return String(s).replace(/[&<>"']/g, function(c){
-    return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
-  });
 }
 </script>
 

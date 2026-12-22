@@ -20,6 +20,13 @@ require __DIR__ . '/partials/layout_head.php';
   <div class="alert" id="walletAlert" style="display:none"></div>
 <?php endif; ?>
 
+<?php if ($newFeedbackCount > 0): ?>
+  <div class="alert">
+    <?= (int)$newFeedbackCount ?> new private feedback message<?= $newFeedbackCount === 1 ? '' : 's' ?> from customers.
+    <a href="<?= APP_URL ?>/client_feedback.php" style="font-weight:700;color:#9a3412">Read now</a>
+  </div>
+<?php endif; ?>
+
 <div class="kpi-grid">
   <section class="card">
     <div>Wallet Balance</div>

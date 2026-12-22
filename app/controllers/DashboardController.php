@@ -48,8 +48,16 @@ final class DashboardController
         $offset = ($page - 1) * $perPage;
         $srStart = $offset + 1;
 
+        // Show the wording the customer took to Google; fall back to the
+        // ready text for visits recorded before that was stored. The column
+        // is checked because a page load can land between an update's file
+        // copy and its migration.
+        $hasCustomerText = (bool)$pdo->query("SHOW COLUMNS FROM review_sessions LIKE 'customer_review_text'")->fetch();
+        $textColumn = $hasCustomerText
+            ? "COALESCE(NULLIF(rs.customer_review_text, ''), pgr.review_text)"
+            : 'pgr.review_text';
         $recentStmt = $pdo->prepare("
-            SELECT rs.customer_rating, rs.flow_type, rs.created_at, rs.completed_at, pgr.review_text
+            SELECT rs.customer_rating, rs.flow_type, rs.created_at, rs.completed_at, {$textColumn} AS review_text
             FROM review_sessions rs
             LEFT JOIN pre_generated_reviews pgr ON pgr.id = rs.used_pre_generated_review_id
             WHERE rs.client_id = :id

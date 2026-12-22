@@ -17,9 +17,14 @@ $validity = $layoutClientId > 0
     : ['state' => 'unknown', 'valid_until' => null, 'valid_until_human' => null,
        'days_left' => null, 'is_active' => false, 'headline' => '', 'detail' => ''];
 
+// Unread private feedback, shown as a count beside the menu item.
+require_once __DIR__ . '/../../../services/CustomerFeedbackService.php';
+$newFeedbackCount = $layoutClientId > 0 ? (new CustomerFeedbackService(getPDO()))->countNew($layoutClientId) : 0;
+
 $clientMenu = [
     ['key' => 'dashboard', 'label' => 'Dashboard',       'href' => APP_URL . '/dashboard.php',        'icon' => 'D'],
     ['key' => 'standee',   'label' => 'Standee Gallery', 'href' => APP_URL . '/standee_gallery.php',  'icon' => 'P'],
+    ['key' => 'feedback',  'label' => 'Feedback',        'href' => APP_URL . '/client_feedback.php', 'icon' => 'F', 'badge' => $newFeedbackCount],
     ['key' => 'invite',    'label' => 'Send Invite',     'href' => APP_URL . '/client_send_invite.php', 'icon' => 'I'],
     ['key' => 'recharge',  'label' => 'Recharge Wallet', 'href' => APP_URL . '/client_recharge.php',  'icon' => '+'],
     ['key' => 'wallet',    'label' => 'Wallet History',  'href' => APP_URL . '/client_wallet.php',    'icon' => 'W'],
@@ -63,6 +68,7 @@ $clientMenu = [
       width:26px;height:26px;border-radius:7px;background:rgba(255,255,255,.12);
       display:grid;place-items:center;font-size:.8rem;font-weight:700;
     }
+    .app-sidebar nav a .menu-badge{margin-left:auto;background:#b91c1c;color:#fff;border-radius:999px;padding:2px 8px;font-size:.78rem}
     .app-sidebar nav a:hover{background:rgba(255,255,255,.10)}
     .app-sidebar nav a.active{background:var(--deepyellow);color:#1e293b}
     .app-sidebar nav a.active .ico{background:rgba(0,0,0,.15);color:#1e293b}
@@ -158,6 +164,7 @@ $clientMenu = [
         <a href="<?= htmlspecialchars($m['href']) ?>" class="<?= $activeMenu === $m['key'] ? 'active' : '' ?>">
           <span class="ico"><?= htmlspecialchars($m['icon']) ?></span>
           <span><?= htmlspecialchars($m['label']) ?></span>
+          <?php if (!empty($m['badge'])): ?><span class="menu-badge" aria-label="<?= (int)$m['badge'] ?> new"><?= (int)$m['badge'] ?></span><?php endif; ?>
         </a>
       <?php endforeach; ?>
       <a href="<?= APP_URL ?>/logout.php" style="margin-top:14px;background:rgba(255,255,255,.06)">

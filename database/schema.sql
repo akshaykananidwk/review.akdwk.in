@@ -122,6 +122,7 @@ CREATE TABLE review_sessions (
     customer_rating TINYINT UNSIGNED NULL,
     flow_type ENUM('pending','internal_feedback','google_redirect') NOT NULL DEFAULT 'pending',
     used_pre_generated_review_id BIGINT UNSIGNED NULL,
+    customer_review_text TEXT NULL,
     user_copied_review TINYINT(1) NOT NULL DEFAULT 0,
     redirected_to_google TINYINT(1) NOT NULL DEFAULT 0,
     ip_address VARCHAR(45) NULL,

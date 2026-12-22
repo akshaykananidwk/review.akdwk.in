@@ -26,6 +26,12 @@ try {
         case 'get_positive_review':
             $controller->getPositiveReviewAjax();
             break;
+        case 'polish_review':
+            $controller->polishReviewAjax();
+            break;
+        case 'google_choice':
+            $controller->recordGoogleChoiceAjax();
+            break;
         case 'mark_review_used':
             $controller->markReviewUsedAjax();
             break;
