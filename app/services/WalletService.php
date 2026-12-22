@@ -23,7 +23,16 @@ final class WalletService
     public const SOURCE_REFUND          = 'refund';
     public const SOURCE_RESELLER_CREDIT = 'reseller_credit';
 
+    /** Balances and ledger amounts are signed 32-bit columns. */
+    public const MAX_BALANCE = 2147483647;
+
     public function __construct(private PDO $pdo) {}
+
+    /** Ask this before taking money for credits. */
+    public function canHold(int $clientId, int $credits): bool
+    {
+        return $credits <= self::MAX_BALANCE - $this->getBalance($clientId);
+    }
 
     /** Read-only balance lookup (no lock). */
     public function getBalance(int $clientId): int
@@ -61,6 +70,10 @@ final class WalletService
             }
 
             $newBalance = (int)$row['wallet_balance'] + $amount;
+            if ($newBalance > self::MAX_BALANCE) {
+                if ($owns) { $this->pdo->rollBack(); }
+                return null;
+            }
             $this->updateBalance($clientId, $newBalance);
             $this->writeLedger($clientId, 'credit', $amount, $newBalance, $source, $description, $adminId, $reviewSessionId);
 

@@ -6,7 +6,7 @@ require_once __DIR__ . '/../helpers/whatsapp_notify_helper.php';
 
 /**
  * Daily WhatsApp report to every active client: today's vs yesterday's
- * completed 5-star Google redirects. Migrated from the standalone
+ * customers who went on to Google to post a review, whatever they rated. Migrated from the standalone
  * cron/daily_review_summary.php script (same message, same rules).
  */
 final class DailyReviewSummaryJob
@@ -77,14 +77,14 @@ final class DailyReviewSummaryJob
             $yesterday = (int)($countStmt->fetch()['c'] ?? 0);
 
             $message = "Jay Dwarkadhish {$business}! 🌟\n";
-            $message .= "Today you received {$today} new 5-Star Reviews.\n";
-            $message .= "Yesterday you received {$yesterday}.\n";
+            $message .= "Today {$today} customer" . ($today === 1 ? '' : 's') . " went to Google to post a review.\n";
+            $message .= "Yesterday it was {$yesterday}.\n";
             if ($today < $yesterday) {
-                $message .= "You got fewer reviews today! Make sure to ask your customers to scan the QR code tomorrow! 🚀";
+                $message .= "A quieter day. Ask every customer to scan the QR code tomorrow, not only the happy ones. 🚀";
             } elseif ($today > $yesterday) {
-                $message .= "Great work — you grew today! Keep the momentum going tomorrow! 🚀";
+                $message .= "More than yesterday. Keep asking every customer tomorrow! 🚀";
             } else {
-                $message .= "Steady pace today — push for one extra review tomorrow! 🚀";
+                $message .= "Same as yesterday. Keep asking every customer tomorrow! 🚀";
             }
             $message .= "\n\n— {$systemName}";
 

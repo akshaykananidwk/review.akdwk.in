@@ -1,7 +1,7 @@
 # Standee Fonts
 
 The print-ready standee uses TrueType fonts for big, crisp typography
-of the Business Name and "Scan here for 5-Star Review" headings.
+of the Business Name and "Scan to write a Google review" headings.
 
 Template-based standees (`generateStandeeFromTemplate`) write **no text
 at all** onto the image — the template uploaded by the admin is treated

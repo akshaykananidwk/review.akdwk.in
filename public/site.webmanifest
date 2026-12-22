@@ -1,7 +1,7 @@
 {
   "name": "Krishna Review System",
   "short_name": "Krishna Review",
-  "description": "Collect more 5-star Google reviews with a smart QR standee.",
+  "description": "Collect Google reviews in your customers' own words with a QR standee.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

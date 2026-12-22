@@ -6,7 +6,6 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../services/Logger.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
-require_once __DIR__ . '/../services/AiReviewService.php';
 
 final class ClientSettingsController
 {
@@ -17,7 +16,6 @@ final class ClientSettingsController
         $clientId = (int)$_SESSION['client_id'];
         $flash = '';
         $error = '';
-        $demoReview = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Reject forged cross-site submissions before any state changes.
@@ -32,9 +30,6 @@ final class ClientSettingsController
                 $mobile = trim((string)($_POST['mobile'] ?? ''));
                 $extraWhatsapp = trim((string)($_POST['extra_whatsapp_numbers'] ?? ''));
                 $dailySummaryOn = isset($_POST['daily_summary_whatsapp_enabled']) && (string)$_POST['daily_summary_whatsapp_enabled'] === '1' ? 1 : 0;
-                $reviewTone = trim((string)($_POST['review_tone'] ?? 'Professional'));
-                $seoKeywordsRaw = trim((string)($_POST['seo_keywords'] ?? ''));
-                $seoKeywordsNormalized = $this->normalizeSeoKeywords($seoKeywordsRaw);
                 $selectedFacilities = (array)($_POST['facilities'] ?? []);
 
                 if ($businessName === '' || $address === '' || $categoryId <= 0 || $googlePlaceId === '') {
@@ -53,8 +48,6 @@ final class ClientSettingsController
                                 mobile = :mobile,
                                 extra_whatsapp_numbers = :extra_wa,
                                 daily_summary_whatsapp_enabled = :daily_sum,
-                                review_tone = :review_tone,
-                                seo_keywords = :seo_keywords,
                                 updated_at = NOW()
                             WHERE id = :id
                         ");
@@ -66,8 +59,6 @@ final class ClientSettingsController
                                 ':mobile' => $mobile,
                                 ':extra_wa' => $extraWhatsapp !== '' ? $extraWhatsapp : null,
                                 ':daily_sum' => $dailySummaryOn,
-                                ':review_tone' => $reviewTone !== '' ? $reviewTone : 'Professional',
-                                ':seo_keywords' => $seoKeywordsNormalized !== '' ? $seoKeywordsNormalized : null,
                                 ':id' => $clientId,
                             ]);
                         } else {
@@ -78,8 +69,6 @@ final class ClientSettingsController
                                 category_id = :category_id,
                                 google_place_id = :google_place_id,
                                 mobile = :mobile,
-                                review_tone = :review_tone,
-                                seo_keywords = :seo_keywords,
                                 updated_at = NOW()
                             WHERE id = :id
                         ");
@@ -89,8 +78,6 @@ final class ClientSettingsController
                                 ':category_id' => $categoryId,
                                 ':google_place_id' => $googlePlaceId,
                                 ':mobile' => $mobile,
-                                ':review_tone' => $reviewTone !== '' ? $reviewTone : 'Professional',
-                                ':seo_keywords' => $seoKeywordsNormalized !== '' ? $seoKeywordsNormalized : null,
                                 ':id' => $clientId,
                             ]);
                         }
@@ -114,20 +101,6 @@ final class ClientSettingsController
                     $pdo->prepare('UPDATE clients SET api_key = :k, updated_at = NOW() WHERE id = :id')
                         ->execute([':k' => $newKey, ':id' => $clientId]);
                     $flash = 'New API key (copy and store securely): ' . $newKey;
-                }
-            }
-
-            if ($action === 'preview_demo') {
-                try {
-                    $ai = new AiReviewService($pdo);
-                    $demoReview = $ai->generateRealtimeReviewForClient($clientId) ?? '';
-                    if ($demoReview === '') {
-                        $error = 'Could not generate demo right now.';
-                    } else {
-                        $flash = 'Demo review generated.';
-                    }
-                } catch (Throwable) {
-                    $error = 'Could not generate demo right now.';
                 }
             }
 
@@ -163,7 +136,7 @@ final class ClientSettingsController
             $clientStmt = $pdo->prepare("
             SELECT id, business_name, email, mobile, extra_whatsapp_numbers,
                    COALESCE(daily_summary_whatsapp_enabled, 1) AS daily_summary_whatsapp_enabled,
-                   address, category_id, google_place_id, review_tone, seo_keywords, wallet_balance
+                   address, category_id, google_place_id, wallet_balance
                    {$apiCol}
             FROM clients
             WHERE id = :id
@@ -171,7 +144,7 @@ final class ClientSettingsController
         ");
         } else {
             $clientStmt = $pdo->prepare("
-            SELECT id, business_name, email, mobile, address, category_id, google_place_id, review_tone, seo_keywords, wallet_balance,
+            SELECT id, business_name, email, mobile, address, category_id, google_place_id, wallet_balance,
                    NULL AS extra_whatsapp_numbers, 1 AS daily_summary_whatsapp_enabled
                    {$apiCol}
             FROM clients
@@ -290,16 +263,5 @@ final class ClientSettingsController
         } catch (Throwable) {
             return false;
         }
-    }
-
-    private function normalizeSeoKeywords(string $raw): string
-    {
-        if ($raw === '') {
-            return '';
-        }
-        $parts = array_map('trim', explode(',', $raw));
-        $parts = array_values(array_filter($parts, static fn(string $v): bool => $v !== ''));
-        $parts = array_slice($parts, 0, 3);
-        return implode(', ', $parts);
     }
 }

@@ -5,7 +5,6 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
-require_once __DIR__ . '/../services/AiReviewService.php';
 
 final class DashboardController
 {
@@ -16,7 +15,7 @@ final class DashboardController
         $pdo = getPDO();
 
         $s = $pdo->prepare("
-            SELECT c.id, c.business_name, c.email, c.review_tone, c.wallet_balance, q.public_review_url, q.qr_image_path
+            SELECT c.id, c.business_name, c.email, c.wallet_balance, q.public_review_url, q.qr_image_path
             FROM clients c
             LEFT JOIN client_qr_codes q ON q.client_id = c.id AND q.is_active = 1
             WHERE c.id = :id
@@ -126,7 +125,7 @@ final class DashboardController
             $doneToday = $pdo->prepare("
                 SELECT COUNT(*) c FROM review_sessions
                 WHERE client_id = :id AND DATE(created_at) = CURDATE()
-                  AND flow_type IN ('internal_feedback','google_redirect')
+                  AND customer_rating IS NOT NULL
             ");
             $doneToday->execute([':id' => $clientId]);
             $completedToday = (int)($doneToday->fetch()['c'] ?? 0);
@@ -134,14 +133,14 @@ final class DashboardController
             $doneMonth = $pdo->prepare("
                 SELECT COUNT(*) c FROM review_sessions
                 WHERE client_id = :id AND YEAR(created_at) = YEAR(CURDATE()) AND MONTH(created_at) = MONTH(CURDATE())
-                  AND flow_type IN ('internal_feedback','google_redirect')
+                  AND customer_rating IS NOT NULL
             ");
             $doneMonth->execute([':id' => $clientId]);
             $completedMonth = (int)($doneMonth->fetch()['c'] ?? 0);
 
             $pendToday = $pdo->prepare("
                 SELECT COUNT(*) c FROM review_sessions
-                WHERE client_id = :id AND DATE(created_at) = CURDATE() AND flow_type = 'pending'
+                WHERE client_id = :id AND DATE(created_at) = CURDATE() AND customer_rating IS NULL
             ");
             $pendToday->execute([':id' => $clientId]);
             $abandonedToday = (int)($pendToday->fetch()['c'] ?? 0);
@@ -149,7 +148,7 @@ final class DashboardController
             $pendMonth = $pdo->prepare("
                 SELECT COUNT(*) c FROM review_sessions
                 WHERE client_id = :id AND YEAR(created_at) = YEAR(CURDATE()) AND MONTH(created_at) = MONTH(CURDATE())
-                  AND flow_type = 'pending'
+                  AND customer_rating IS NULL
             ");
             $pendMonth->execute([':id' => $clientId]);
             $abandonedMonth = (int)($pendMonth->fetch()['c'] ?? 0);
@@ -174,24 +173,28 @@ final class DashboardController
 
     private function buildClientStats(PDO $pdo, int $clientId): array
     {
-        $todayStmt = $pdo->prepare("SELECT COUNT(*) cnt FROM pre_generated_reviews WHERE client_id = :id AND status = 'used' AND used_at >= NOW() - INTERVAL 1 DAY");
-        $todayStmt->execute([':id' => $clientId]);
-        $todayUsed = (int)($todayStmt->fetch()['cnt'] ?? 0);
-
-        $weekStmt = $pdo->prepare("SELECT COUNT(*) cnt FROM pre_generated_reviews WHERE client_id = :id AND status = 'used' AND used_at >= NOW() - INTERVAL 7 DAY");
-        $weekStmt->execute([':id' => $clientId]);
-        $weekUsed = (int)($weekStmt->fetch()['cnt'] ?? 0);
-
-        $monthStmt = $pdo->prepare("SELECT COUNT(*) cnt FROM pre_generated_reviews WHERE client_id = :id AND status = 'used' AND YEAR(used_at) = YEAR(CURDATE()) AND MONTH(used_at) = MONTH(CURDATE())");
-        $monthStmt->execute([':id' => $clientId]);
-        $monthUsed = (int)($monthStmt->fetch()['cnt'] ?? 0);
+        // Customers who went on to Google, whatever they rated. The daily
+        // WhatsApp report and the admin reports count the same thing.
+        $sent = $pdo->prepare("
+            SELECT COALESCE(SUM(completed_at >= NOW() - INTERVAL 1 DAY), 0) today_count,
+                   COALESCE(SUM(completed_at >= NOW() - INTERVAL 7 DAY), 0) week_count,
+                   COALESCE(SUM(completed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')), 0) month_count
+            FROM review_sessions
+            WHERE client_id = :id AND flow_type = 'google_redirect'
+              AND completed_at >= LEAST(NOW() - INTERVAL 7 DAY, DATE_FORMAT(CURDATE(), '%Y-%m-01'))
+        ");
+        $sent->execute([':id' => $clientId]);
+        $counts = $sent->fetch();
+        $todayUsed = (int)$counts['today_count'];
+        $weekUsed = (int)$counts['week_count'];
+        $monthUsed = (int)$counts['month_count'];
 
         $walletStmt = $pdo->prepare("SELECT wallet_balance FROM clients WHERE id = :id LIMIT 1");
         $walletStmt->execute([':id' => $clientId]);
         $walletBalance = (int)($walletStmt->fetch()['wallet_balance'] ?? 0);
         $pricePerReview = max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
         $walletAlert = $walletBalance < $pricePerReview
-            ? 'Review system currently unavailable. Please recharge plan.'
+            ? 'Your review link is paused because the wallet is empty. Please recharge.'
             : '';
 
         return [

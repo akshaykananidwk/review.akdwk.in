@@ -1,4 +1,4 @@
-# Smart Auto-Review Generation & Gating System
+# Krishna Review System
 
 Core PHP + MySQL + AJAX implementation scaffold generated into this folder.
 
@@ -7,7 +7,7 @@ Core PHP + MySQL + AJAX implementation scaffold generated into this folder.
 - `app/` application code (config, controllers, services, helpers, views)
 - `public/` web root (set this as your AAPanel site directory)
 - `database/` schema + seed SQL
-- `cron/` buffer refill script
+- `cron/` command-line entry points for scheduled jobs
 
 ## Quick Start
 
@@ -59,8 +59,9 @@ The system now runs on a pure wallet/credit model — there is no quota.
 - Set **Price per Review** and **Sign-up Bonus Amount** in Global Settings.
 - New registrations are auto-credited the sign-up bonus, which is logged
   in `wallet_transactions` (source `signup_bonus`).
-- Every 5-star Google redirect deducts `price_per_review` credits and
-  writes a `review_deduction` ledger entry.
+- Every visit where the customer taps "Post on Google" deducts
+  `price_per_review` credits, once per visit and the same for every star
+  rating, and writes a `review_deduction` ledger entry.
 - Admin top-ups & deductions write `admin_topup` / `admin_deduct` entries
   with the responsible admin id captured.
 - All movements are visible to the client at `/client_wallet.php` and to
@@ -78,7 +79,7 @@ No CLI cron on the host? Hit the HTTP fallback every minute instead:
 `/run_cron.php?key=<REFILL_CRON_SECRET>`.
 
 The master tick executes every registered background task when due —
-AI buffer refill, daily review summary report, subscription/payment-due
+Daily review summary report, subscription/payment-due
 reminders, wallet low-balance reminders, the WhatsApp/email notification
 queue, automatic backups and housekeeping. Everything is managed from
 **Admin → Cron Settings**: status, last/next run, execution history with
@@ -102,11 +103,9 @@ through `queueWhatsAppMessage()` in
 `app/helpers/notification_queue_helper.php` — delivery, retries with
 backoff and dedupe keys are handled by the queue job.
 
-Legacy entries `cron/daily_review_summary.php` and
-`cron/refill_buffer.php` still work but simply delegate to the
-scheduler (the forced buffer-reset tool
-`run_cron.php?key=…&force_reset=true[&client_id=N]` keeps its original
-behaviour). Old per-task crontab lines can be removed.
+The legacy entry `cron/daily_review_summary.php` still works but simply
+delegates to the scheduler. `cron/refill_buffer.php` is retired and does
+nothing. Old per-task crontab lines can be removed.
 
 ## WhatsApp Gateway (bulk.akdwk.in)
 

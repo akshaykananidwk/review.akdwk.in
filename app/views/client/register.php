@@ -75,7 +75,7 @@ $metaNoindex = false;
     <button class="btn" type="submit" id="submitBtn">Register & Generate QR</button>
   </form>
 </div></div>
-<?php require __DIR__ . '/../partials/track_event.php'; ?>
+<?php require_once __DIR__ . '/../partials/track_event.php'; ?>
 <script>
 const form=document.getElementById('registerForm'),msg=document.getElementById('formMessage'),qr=document.getElementById('qrResult'),btn=document.getElementById('submitBtn');
 const categorySelect=form.querySelector('select[name="category_id"]');

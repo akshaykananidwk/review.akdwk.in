@@ -66,8 +66,8 @@ ob_start();
 <h2 id="who">1. Who we are</h2>
 <p>
   <?= $e($systemName) ?> is a review-collection service for local businesses. A business places a
-  QR standee on its counter; a customer scans it, rates their experience, and a happy customer is
-  helped to post a review on Google.
+  QR standee on its counter; a customer scans it, rates their experience, writes about it in
+  their own words and can post it on Google.
 </p>
 <p>
   This service is operated by <strong><?= $e($operator) ?></strong><?= $address !== '' ? ', ' . $e($address) : '' ?>.
@@ -90,14 +90,15 @@ ob_start();
   <li>The Google Place ID / Google review link of the business</li>
   <li>A password, stored only as a bcrypt hash — we never store or see the password itself</li>
   <li>City and district, used for reporting</li>
+  <li>If you came from an advertisement or a campaign link: its source, medium and campaign name, and the click ID that Google or Meta added to the link. We keep these with your account and with payments you make, to learn which advertisements work</li>
 </ul>
 
 <h3>From customers who scan a QR standee</h3>
 <ul>
   <li>The star rating given</li>
-  <li>For a rating of 1–3 stars: the written feedback, and optionally a name and mobile number if the customer chooses to enter them. This feedback goes <strong>only</strong> to the business, in its panel and by WhatsApp — it is never posted publicly.</li>
-  <li>For a rating of 4–5 stars: the review text the customer copies to take to Google. If they ask for a spelling check, that text is sent to Google's Gemini service to be corrected.</li>
-  <li>Technical details of the visit: the time, the QR code scanned, and whether the review was completed</li>
+  <li>The review text the customer writes and takes to Google. If they ask for a spelling check, that text is sent to Google's Gemini service to be corrected.</li>
+  <li>If the customer chooses to send the business a private message: the message, and optionally a name and mobile number. This goes <strong>only</strong> to the business, in its panel and by WhatsApp, and we never post it publicly.</li>
+  <li>Technical details of the visit: the time, the QR code scanned, and whether the customer went on to Google</li>
 </ul>
 <p>
   A customer does not need an account, and we do not ask for an email address or any payment detail
@@ -108,7 +109,7 @@ ob_start();
 <ul>
   <li>IP address and browser user-agent, recorded with sign-in attempts and security events</li>
   <li>Session cookies needed to keep a logged-in user signed in</li>
-  <li>Usage statistics that do not name you, and, only if you accept analytics cookies, are linked across your visits (see <a href="#cookies">Cookies</a>)</li>
+  <li>Only if you accept optional cookies: usage statistics that do not name you, sent to Google Analytics and Meta (see <a href="#cookies">Cookies</a>)</li>
 </ul>
 
 <h3>Payments</h3>
@@ -124,11 +125,12 @@ ob_start();
   <tbody>
     <tr><td>Account details</td><td>To create and run the business's account, QR codes and standees</td><td>Performance of a contract</td></tr>
     <tr><td>Mobile number</td><td>To send WhatsApp alerts: daily review summaries, payment receipts, expiry reminders</td><td>Performance of a contract</td></tr>
-    <tr><td>Customer feedback</td><td>To show the business what a dissatisfied customer said, so it can be fixed</td><td>Legitimate interest of the business</td></tr>
-    <tr><td>Business name, category and facilities</td><td>To generate natural review text with AI</td><td>Performance of a contract</td></tr>
+    <tr><td>Customer feedback</td><td>To show the business what a customer told it privately, so it can act on it</td><td>Legitimate interest of the business</td></tr>
+    <tr><td>Review text a customer writes</td><td>To correct its spelling if they ask, and to show the business what was written on its review page</td><td>Legitimate interest of the business</td></tr>
     <tr><td>IP address, sign-in attempts</td><td>To stop password guessing, bots and fraud</td><td>Legitimate interest in security</td></tr>
     <tr><td>Payment records</td><td>To take payment, give credits and meet tax and accounting rules</td><td>Contract and legal obligation</td></tr>
-    <tr><td>Analytics</td><td>To see which pages help businesses most</td><td>Consent for cookies; without it, only counts that do not identify you</td></tr>
+    <tr><td>Analytics and ad measurement</td><td>To see which pages and advertisements bring businesses to us</td><td>Consent. Without it, nothing is sent to Google Analytics or Meta</td></tr>
+    <tr><td>Advertisement source and click ID</td><td>To know which advertisement led to a sign-up or a payment</td><td>Legitimate interest. Kept beyond your visit in a cookie only with your consent</td></tr>
   </tbody>
 </table></div>
 <p>
@@ -142,9 +144,9 @@ ob_start();
   <thead><tr><th>Service</th><th>What reaches them</th><th>What for</th></tr></thead>
   <tbody>
     <tr><td>Razorpay</td><td>Name, email, mobile, amount</td><td>Taking the payment</td></tr>
-    <tr><td>Google (Gemini AI)</td><td>Business name, city, category and facilities; and, only when a customer taps the spelling check, the review text they typed — never their name or mobile number</td><td>Writing the suggested review text and correcting spelling</td></tr>
+    <tr><td>Google (Gemini AI)</td><td>Only when a customer taps the spelling check: the review text they typed. Their name and mobile number are not sent</td><td>Correcting spelling</td></tr>
     <tr><td>WhatsApp message gateway</td><td>Mobile number and the message</td><td>Sending alerts and receipts</td></tr>
-    <tr><td>Google Analytics</td><td>Page views, and that a business registered or paid for a credit pack (which pack and the amount) — never a name, email or mobile number</td><td>Seeing what works. Cookies only if you accept them</td></tr>
+    <tr><td>Google Analytics and Meta (Facebook) Pixel</td><td>Only if you accept optional cookies: page views, taps on our call and WhatsApp buttons, and that a business registered or paid for a credit pack (which pack and the amount). We never send a name, email or mobile number. Like any website you open, they also see your IP address and browser type</td><td>Seeing which pages and advertisements work. Meta may also use this to choose which advertisements you see</td></tr>
     <tr><td>Our hosting provider</td><td>Everything stored, as part of hosting</td><td>Running the service</td></tr>
   </tbody>
 </table></div>
@@ -173,13 +175,15 @@ ob_start();
     <tr><td><code>ak_cookie_consent</code></td><td>Remembers the choice you made on the cookie banner</td><td>No — it exists to honour your choice</td></tr>
     <tr><td><code>ak_ref</code>, <code>ak_vid</code></td><td>Remembers which partner referred you, so they are credited</td><td>No — strictly needed to pay partners correctly</td></tr>
     <tr><td><code>krs_from</code></td><td>Set only if you open the sign-up link on a business's review page. Remembers for 30 days which business that was, so we know who introduced you</td><td>No — set only when you follow that link, and never used for advertising</td></tr>
-    <tr><td><code>_ga</code>, <code>_ga_*</code></td><td>Google Analytics — how pages are used</td><td><strong>Yes.</strong> Not written unless you accept</td></tr>
+    <tr><td><code>krs_ad</code></td><td>Set only if you came from an advertisement or campaign link. Remembers for 90 days which one</td><td><strong>Yes.</strong> Not written unless you accept</td></tr>
+    <tr><td><code>_ga</code>, <code>_ga_*</code>, <code>_gcl_*</code></td><td>Google Analytics — how pages are used and which advertisement brought you</td><td><strong>Yes.</strong> Not written unless you accept</td></tr>
+    <tr><td><code>_fbp</code>, <code>_fbc</code></td><td>Meta Pixel — which advertisement brought you</td><td><strong>Yes.</strong> Not written unless you accept</td></tr>
   </tbody>
 </table></div>
 <p>
-  If you reject analytics on the banner, Google Analytics runs in a mode that writes no
-  identifying cookies. You can change your mind by clearing this site's cookies in your browser,
-  which brings the banner back.
+  If you reject optional cookies, or make no choice, Google Analytics and Meta Pixel are not loaded
+  at all. You can change your mind at any time:
+  <button type="button" id="akCookieReopen" style="border:1px solid #005f8f;background:#fff;color:#005f8f;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer">Change my cookie choice</button>
 </p>
 
 <h2 id="rights">7. Your rights</h2>

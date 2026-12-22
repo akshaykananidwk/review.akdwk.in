@@ -8,7 +8,6 @@ require_once __DIR__ . '/../helpers/csrf_helper.php';
 require_once __DIR__ . '/../helpers/reseller_session_helper.php';
 require_once __DIR__ . '/../services/ResellerWalletService.php';
 require_once __DIR__ . '/../services/QrService.php';
-require_once __DIR__ . '/../services/AiReviewService.php';
 require_once __DIR__ . '/../services/WalletService.php';
 
 final class ResellerController
@@ -41,30 +40,6 @@ final class ResellerController
                     $flash = 'Transferred ' . $amount . ' credits. Client new balance: ' . (int)$res['client_balance'];
                     $adminStmt->execute([':id' => $rid]);
                     $admin = $adminStmt->fetch();
-                }
-            }
-
-            if ($action === 'flush_ai_buffer' && csrfValidateToken($_POST['csrf_token'] ?? null)) {
-                $clientId = (int)($_POST['client_id'] ?? 0);
-                if ($clientId > 0) {
-                    $own = $pdo->prepare('SELECT id FROM clients WHERE id = :cid AND reseller_id = :rid LIMIT 1');
-                    $own->execute([':cid' => $clientId, ':rid' => $rid]);
-                    if ($own->fetch()) {
-                        try {
-                            $ai = new AiReviewService($pdo);
-                            $r = $ai->flushUnusedBufferAndRefill($clientId);
-                            $target = AiReviewService::BUFFER_TARGET;
-                            $flash = 'Old buffer cleared. Removed ' . (int)$r['deleted'] . ' unused review(s). '
-                                . (int)$r['inserted'] . ' new review(s) generated toward the target of ' . $target . '.';
-                            if ((int)$r['inserted'] < $target) {
-                                $flash .= ' If the count is still low, check the AI gateway and storage/logs/ai_refill.log.';
-                            }
-                        } catch (Throwable $e) {
-                            $error = 'Flush & regenerate failed: ' . $e->getMessage();
-                        }
-                    } else {
-                        $error = 'That client is not linked to your reseller account.';
-                    }
                 }
             }
         }
@@ -155,13 +130,6 @@ final class ResellerController
                             $pdo->prepare('UPDATE clients SET api_key = :k WHERE id = :id')->execute([':k' => $apiKey, ':id' => $clientId]);
                         } catch (Throwable) {
                         }
-
-                        $ai = new AiReviewService($pdo);
-                        $ai->fillBufferToTarget($clientId, AiReviewService::BUFFER_TARGET);
-                        $pdo->prepare("
-                            INSERT INTO ai_generation_jobs (client_id, trigger_source, status, requested_count, generated_count, attempt_count, created_at)
-                            VALUES (:client_id, 'client_registered', 'queued', :buf, 0, 0, NOW())
-                        ")->execute([':client_id' => $clientId, ':buf' => AiReviewService::BUFFER_TARGET]);
 
                         $pdo->commit();
                         $flash = 'Client created with QR code. They can log in with the email and password you set.';

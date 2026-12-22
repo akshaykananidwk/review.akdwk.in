@@ -80,15 +80,15 @@ function landingCountersLive(PDO $pdo): array
         // index on created_at can actually be used.
         $out['today'] = (int)$pdo->query("
             SELECT COUNT(*) c FROM review_sessions
-            WHERE customer_rating IN (4,5)
-              AND flow_type = 'google_redirect'
+            WHERE flow_type = 'google_redirect'
+              AND completed_at IS NOT NULL
               AND created_at >= CURDATE()
               AND created_at < CURDATE() + INTERVAL 1 DAY
         ")->fetch()['c'];
 
         $out['total'] = (int)$pdo->query("
             SELECT COUNT(*) c FROM review_sessions
-            WHERE customer_rating IN (4,5) AND flow_type = 'google_redirect'
+            WHERE flow_type = 'google_redirect' AND completed_at IS NOT NULL
         ")->fetch()['c'];
     } catch (Throwable) {
         // Schema not ready on a fresh install.
@@ -110,8 +110,8 @@ function landingCountersLive(PDO $pdo): array
  * value worth showing; below it the counter is left off the page.
  */
 const LANDING_COUNTERS = [
-    'today' => ['label' => '5-Star Reviews Generated Today', 'setting' => 'landing_counter_min_today'],
-    'total' => ['label' => 'Total Google Reviews Driven', 'setting' => 'landing_counter_min_total'],
+    'today' => ['label' => 'Customers Sent to Google Today', 'setting' => 'landing_counter_min_today'],
+    'total' => ['label' => 'Customers Sent to Google', 'setting' => 'landing_counter_min_total'],
     'businesses' => ['label' => 'Active Local Businesses', 'setting' => 'landing_counter_min_businesses'],
 ];
 

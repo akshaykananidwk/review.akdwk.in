@@ -84,12 +84,12 @@ TestRunner::ok(
 );
 TestRunner::ok(
     'the choice is remembered',
-    str_contains($banner, 'ak_cookie_consent') && str_contains($banner, '365'),
+    str_contains($banner, 'CONSENT_COOKIE') && str_contains($banner, '365'),
     ''
 );
 TestRunner::ok(
     'accepting takes effect without a reload',
-    str_contains($banner, "gtag('consent', 'update'"),
+    str_contains($banner, 'window.akStartTags()'),
     'otherwise Accept does nothing until the next page view'
 );
 TestRunner::ok(

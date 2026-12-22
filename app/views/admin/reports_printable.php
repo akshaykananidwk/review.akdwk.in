@@ -54,8 +54,8 @@ declare(strict_types=1);
 
   <h2>Summary</h2>
   <div class="kpi">
-    <div class="box"><div class="label">5★ Reviews Redirected</div><div class="value"><?= (int)$stats['total_5star_redirected'] ?></div></div>
-    <div class="box"><div class="label">Internal Feedback (1-3★)</div><div class="value"><?= (int)$stats['total_internal_feedback'] ?></div></div>
+    <div class="box"><div class="label">Customers Sent to Google</div><div class="value"><?= (int)$stats['total_sent_to_google'] ?></div></div>
+    <div class="box"><div class="label">Private Messages</div><div class="value"><?= (int)$stats['total_internal_feedback'] ?></div></div>
     <div class="box"><div class="label">New Businesses</div><div class="value"><?= (int)$stats['new_businesses'] ?></div></div>
     <div class="box"><div class="label">Active Businesses</div><div class="value"><?= (int)$stats['active_businesses'] ?></div></div>
     <div class="box"><div class="label">Wallet Credited</div><div class="value">&#8377;<?= (int)$stats['total_credited'] ?></div></div>
@@ -67,7 +67,7 @@ declare(strict_types=1);
     <p class="meta">No data in selected range.</p>
   <?php else: ?>
     <table>
-      <thead><tr><th>#</th><th>Business</th><th>Category</th><th>Mobile</th><th class="right-col">5★</th><th class="right-col">Internal</th><th class="right-col">Wallet</th></tr></thead>
+      <thead><tr><th>#</th><th>Business</th><th>Category</th><th>Mobile</th><th class="right-col">To Google</th><th class="right-col">Private</th><th class="right-col">Wallet</th></tr></thead>
       <tbody>
         <?php $i = 1; foreach ($perBusiness as $row): ?>
           <tr>
@@ -75,7 +75,7 @@ declare(strict_types=1);
             <td><strong><?= htmlspecialchars($row['business_name']) ?></strong><br><span class="meta"><?= htmlspecialchars($row['email']) ?></span></td>
             <td><?= htmlspecialchars($row['category_name']) ?></td>
             <td><?= htmlspecialchars((string)$row['mobile']) ?></td>
-            <td class="right-col"><?= (int)$row['total_5star'] ?></td>
+            <td class="right-col"><?= (int)$row['sent_to_google'] ?></td>
             <td class="right-col"><?= (int)$row['total_internal'] ?></td>
             <td class="right-col">&#8377;<?= (int)$row['wallet_balance'] ?></td>
           </tr>
@@ -85,7 +85,7 @@ declare(strict_types=1);
   <?php endif; ?>
 
   <?php if (!empty($dailyBreakdown)): ?>
-    <h2>Daily Breakdown (5★ Redirects)</h2>
+    <h2>Daily Breakdown (customers sent to Google)</h2>
     <table>
       <thead><tr><th>Date</th><th class="right-col">Reviews</th></tr></thead>
       <tbody>

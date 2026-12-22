@@ -8,7 +8,7 @@ declare(strict_types=1);
  *
  *   * * * * *  /usr/bin/php /path/to/cron/master.php >> /dev/null 2>&1
  *
- * Every scheduled task (buffer refill, daily reports, reminders,
+ * Every scheduled task (daily reports, reminders,
  * notification queue, backups, cleanup, and anything registered in
  * app/cron_jobs/registry.php later) is executed internally by the
  * scheduler when due. Locking makes overlapping ticks and duplicate

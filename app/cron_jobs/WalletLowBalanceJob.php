@@ -42,7 +42,7 @@ final class WalletLowBalanceJob
 
             $message = "Namaste {$business}! 💰\n"
                 . "Your {$systemName} wallet balance is low: ₹{$balance} (below ₹{$threshold}).\n"
-                . "Recharge now so your 5-star review collection keeps running:\n{$rechargeUrl}\n\n— {$systemName}";
+                . "Recharge now so your review page stays open for customers:\n{$rechargeUrl}\n\n— {$systemName}";
 
             $id = queueWhatsAppMessage(
                 $pdo,

@@ -3,18 +3,15 @@ declare(strict_types=1);
 require_once __DIR__ . '/../app/config/config.php';
 require_once __DIR__ . '/../app/config/database.php';
 require_once __DIR__ . '/../app/helpers/settings_helper.php';
+require_once __DIR__ . '/../app/services/AttributionService.php';
+
+AttributionService::remember();
 
 $pdo = getPDO();
 $systemName     = getSystemSetting($pdo, 'system_name', defined('APP_NAME') ? APP_NAME : 'Krishna Review System');
 $helplineNumber = getSystemSetting($pdo, 'helpline_number', getSystemSetting($pdo, 'support_mobile', ''));
 $helplineTel    = preg_replace('/[^0-9+]/', '', $helplineNumber) ?? '';
 
-// Pre-canned demo reviews shown when the user picks 5 stars.
-$demoReviews = [
-    "Absolutely fantastic experience! The staff was incredibly welcoming and the service was top-notch from start to finish. Highly recommended for anyone looking for quality and professionalism in our area.",
-    "I have been a regular customer for over a year now and they have never disappointed. The quality is consistent, prices are fair, and the team always goes out of their way to help. 5 stars well deserved!",
-    "Hands down the best in the locality. Clean, professional, and very knowledgeable team. I came in with high expectations and they exceeded every single one of them. Will definitely be coming back!",
-];
 $demoBusiness = 'Sunshine Coffee House';
 ?>
 <?php
@@ -46,13 +43,16 @@ $metaNoindex = false;
     .star{font-size:2.4rem;cursor:pointer;color:#cbd5e1;transition:transform .15s,color .15s;user-select:none}
     .star:hover,.star.active{color:var(--deepyellow);transform:scale(1.15)}
     .stage{margin-top:18px}
-    .review-box{text-align:left;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin-top:14px;font-size:.95rem;line-height:1.55;color:var(--ink)}
     .actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
     .btn{flex:1;min-width:160px;padding:12px 16px;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-family:inherit;font-size:.95rem;text-decoration:none;text-align:center;display:inline-flex;align-items:center;justify-content:center;gap:6px}
     .btn-primary{background:linear-gradient(90deg,var(--deepyellow),var(--gold));color:#1e293b}
     .btn-ghost{background:#f1f5f9;color:#0f172a}
     .btn-dark{background:var(--peacock);color:#fff}
-    .feedback-form textarea{width:100%;min-height:100px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:.95rem}
+    .stage textarea{width:100%;min-height:110px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:1rem}
+    .ask{margin:8px 0 12px;padding-left:20px;text-align:left;color:#334155;line-height:1.6}
+    .private{margin-top:18px;border-top:1px solid #e2e8f0;padding-top:12px;text-align:left}
+    .private summary{cursor:pointer;color:var(--peacock);font-weight:700;margin-bottom:8px}
+    .note{margin-top:14px;font-size:.88rem;color:#64748b;text-align:left;line-height:1.5}
     .ok-badge{background:#dcfce7;color:#166534;padding:10px 14px;border-radius:10px;display:inline-block;font-weight:700;margin-top:10px}
     footer{margin-top:auto;padding:16px;text-align:center;background:#fff;border-top:1px solid #e2e8f0;font-size:.88rem;color:var(--muted)}
     footer a{color:var(--peacock);font-weight:700;text-decoration:none}
@@ -80,7 +80,7 @@ $metaNoindex = false;
     </div>
 
     <div class="stage" id="stage">
-      <p style="color:var(--muted);margin:0">Tap the stars above to see how the customer journey works.</p>
+      <p style="color:var(--muted);margin:0">Tap any star. Every customer sees the same next step.</p>
     </div>
   </div>
 </div>
@@ -93,77 +93,58 @@ $metaNoindex = false;
 </footer>
 
 <script>
-const reviews = <?= json_encode($demoReviews) ?>;
 const stars = document.querySelectorAll('.star');
 const stage = document.getElementById('stage');
+let started = false;
 
 stars.forEach(function(s){
   s.addEventListener('click', function(){
     const rating = parseInt(s.getAttribute('data-r'), 10);
     stars.forEach(function(el){
-      const r = parseInt(el.getAttribute('data-r'), 10);
-      el.classList.toggle('active', r <= rating);
+      el.classList.toggle('active', parseInt(el.getAttribute('data-r'), 10) <= rating);
     });
-    renderStage(rating);
+    // The next step does not depend on the rating, so it is drawn once.
+    if (!started) { started = true; showReviewStep(); }
   });
 });
 
-function renderStage(rating) {
-  if (rating >= 4) {
-    const review = reviews[Math.floor(Math.random() * reviews.length)];
-    stage.innerHTML = `
-      <div style="font-weight:700;color:#16a34a;font-size:1.05rem;text-align:left">★★★★★ Thank you! Here's a ready review you can post:</div>
-      <div class="review-box" id="reviewText">${escapeHtml(review)}</div>
+function showReviewStep() {
+  stage.innerHTML = `
+    <div style="font-weight:700;color:var(--peacock);font-size:1.05rem;text-align:left">Write your review in your own words</div>
+    <ul class="ask">
+      <li>What did you buy, or what did you come for?</li>
+      <li>How was the service?</li>
+      <li>What was good, and what could be better?</li>
+    </ul>
+    <textarea aria-label="Your review" placeholder="Write here in any language"></textarea>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="postBtn">Post on Google</button>
+    </div>
+    <details class="private">
+      <summary>Also send a private message to the business (optional)</summary>
+      <textarea aria-label="Your message to the business"></textarea>
       <div class="actions">
-        <button type="button" class="btn btn-ghost" id="copyBtn">📋 Copy Review</button>
-        <button type="button" class="btn btn-primary" id="postBtn">📤 Post on Google →</button>
+        <button type="button" class="btn btn-ghost" id="sendFb">Send to the business</button>
       </div>
-      <div style="margin-top:12px;font-size:.85rem;color:#64748b;text-align:left">
-        💡 In the real system, the AI generates this from your business category &amp; tone, then opens the customer's Google review form pre-filled.
-      </div>
-    `;
-    document.getElementById('copyBtn').addEventListener('click', function(){
-      navigator.clipboard.writeText(review).then(function(){
-        document.getElementById('copyBtn').textContent = '✅ Copied!';
-      });
-    });
-    document.getElementById('postBtn').addEventListener('click', function(){
-      stage.innerHTML = `
-        <div class="ok-badge">✅ In production, the customer is redirected to Google to post this review on your business profile.</div>
-        <div style="margin-top:18px">
-          <a href="<?= APP_URL ?>/register.php" class="btn btn-primary">Get this for my business →</a>
-        </div>
-      `;
-    });
-  } else {
-    stage.innerHTML = `
-      <div style="font-weight:700;color:#b91c1c;font-size:1.02rem;text-align:left">We're sorry your experience wasn't perfect.</div>
-      <div style="color:#475569;text-align:left;margin-top:6px">Please share what went wrong — this stays private with the business owner and never reaches Google.</div>
-      <div class="feedback-form" style="margin-top:14px">
-        <textarea placeholder="Tell us what we could improve…"></textarea>
-        <div class="actions">
-          <button type="button" class="btn btn-dark" id="sendFb">Send Private Feedback</button>
-        </div>
-      </div>
-      <div style="margin-top:12px;font-size:.85rem;color:#64748b;text-align:left">
-        💡 This is the smart-gating system. 1-3 star feedback stays internal so your public Google rating only goes up.
-      </div>
-    `;
-    document.getElementById('sendFb').addEventListener('click', function(){
-      stage.innerHTML = `
-        <div class="ok-badge">🙏 Thank you! In the real system, this private feedback is delivered to the business owner over email/dashboard.</div>
-        <div style="margin-top:18px">
-          <a href="<?= APP_URL ?>/register.php" class="btn btn-primary">Get this for my business →</a>
-        </div>
-      `;
-    });
-  }
+    </details>
+    <p class="note">Whatever the rating, the customer sees this same page and the same Google button, as Google's review policy requires.</p>
+  `;
+  document.getElementById('postBtn').addEventListener('click', function(){
+    finish('In the real system, the customer\'s own text is copied and Google\'s review page for your business opens.');
+  });
+  document.getElementById('sendFb').addEventListener('click', function(){
+    document.querySelector('.private').innerHTML =
+      '<div class="ok-badge">In the real system, this message reaches you in your panel and on WhatsApp.</div>';
+  });
 }
 
-function escapeHtml(s){
-  return String(s).replace(/[&<>"']/g, function(c){
-    return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
-  });
+function finish(text) {
+  stage.innerHTML = `
+    <div class="ok-badge">${text}</div>
+    <div style="margin-top:18px">
+      <a href="<?= APP_URL ?>/register.php" class="btn btn-primary">Get this for my business →</a>
+    </div>
+  `;
 }
 </script>
 

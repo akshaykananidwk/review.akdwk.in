@@ -48,9 +48,10 @@ require __DIR__ . '/partials/layout_head.php';
 
       <div style="grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:12px;margin-top:4px">
         <label style="font-size:1rem">📈 Analytics &amp; Social Preview</label>
-        <div class="hint" style="margin-bottom:8px">Leave blank and no third-party script is loaded at all. Google Analytics only writes cookies after a visitor accepts them on the cookie banner.</div>
+        <div class="hint" style="margin-bottom:8px">Google Analytics and Meta Pixel are loaded only after a visitor presses <strong>Accept all</strong> on the cookie banner. Leave an ID blank and that service is never loaded.</div>
       </div>
       <div><label>Google Analytics 4 Measurement ID</label><input name="ga4_measurement_id" value="<?= htmlspecialchars($ga4MeasurementId ?? '') ?>" placeholder="G-XXXXXXXXXX"><div class="hint">From Google Analytics → Admin → Data Streams. Must look like <code>G-XXXXXXXXXX</code>.</div></div>
+      <div><label>Meta Pixel ID (optional)</label><input name="meta_pixel_id" inputmode="numeric" value="<?= htmlspecialchars($metaPixelId ?? '') ?>" placeholder="digits only"><div class="hint">From Meta Events Manager → Data Sources. Reports <code>CompleteRegistration</code>, <code>Purchase</code> and <code>Contact</code> (call or WhatsApp tapped). Keep <strong>Automatic advanced matching</strong> off there, so no name, phone or email is ever sent.</div></div>
       <div><label>Google Search Console verification code</label><input name="google_site_verification" value="<?= htmlspecialchars($googleSiteVerification ?? '') ?>" placeholder="paste only the content value"><div class="hint">Choose the <strong>HTML tag</strong> method in Search Console and paste only the <code>content="..."</code> value here — not the whole tag.</div></div>
       <div style="grid-column:1/-1"><label>Social preview image (optional)</label><input name="seo_social_image" value="<?= htmlspecialchars($seoSocialImage ?? '') ?>" placeholder="leave blank to use the built-in card"><div class="hint">Shown when the site is shared on WhatsApp, Facebook or LinkedIn. Blank uses <a href="<?= APP_URL ?>/assets/og-default.png" target="_blank">the built-in 1200×630 card</a>. Use a full URL or a path like <code>uploads/social.png</code>.</div></div>
 
@@ -205,10 +206,14 @@ require __DIR__ . '/partials/layout_head.php';
   <form method="post">
       <?= csrfField() ?>
     <input type="hidden" name="action" value="save_landing_cms">
+    <?php if (!empty($landingClaims)): ?>
+      <div class="err" id="landingClaims"><strong>Not shown on your homepage:</strong> <?= htmlspecialchars(implode(', ', $landingClaims)) ?>.
+        This text promises 5-star or positive reviews, or speaks of filtering ratings, which Google does not allow. Please rewrite and save. Until then the homepage uses the standard text and leaves out those testimonials.</div>
+    <?php endif; ?>
     <div class="grid">
       <div style="grid-column:1/-1">
         <label>Hero Headline</label>
-        <input name="landing_hero_headline" value="<?= htmlspecialchars((string)($landingHeadline ?? '')) ?>" placeholder="Get More 5-Star Google Reviews — Automatically.">
+        <input name="landing_hero_headline" value="<?= htmlspecialchars((string)($landingHeadline ?? '')) ?>" placeholder="Make It Easy for Every Customer to Review You on Google.">
       </div>
       <div style="grid-column:1/-1">
         <label>Hero Sub-headline</label>
@@ -222,7 +227,7 @@ require __DIR__ . '/partials/layout_head.php';
       <div>
         <label>Hide a homepage counter below</label>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-          <?php foreach (['today' => 'Reviews today', 'total' => 'Total reviews', 'businesses' => 'Businesses'] as $key => $label): ?>
+          <?php foreach (['today' => 'Sent to Google today', 'total' => 'Sent to Google, total', 'businesses' => 'Businesses'] as $key => $label): ?>
             <div>
               <input name="<?= LANDING_COUNTERS[$key]['setting'] ?>" aria-label="<?= $label ?>" type="number" min="1" value="<?= (int)$landingCounterMinimums[$key] ?>">
               <div class="hint"><?= $label ?>: now <?= htmlspecialchars(indianNumber((int)$landingCounterValues[$key])) ?></div>
@@ -247,10 +252,10 @@ require __DIR__ . '/partials/layout_head.php';
         <label>Customer Testimonials (JSON)</label>
         <textarea name="landing_testimonials" rows="8" style="font-family:monospace;font-size:.85rem"><?= htmlspecialchars(json_encode($landingTestimonials ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></textarea>
         <div class="hint">
-          JSON array. Each object: <code>{"name":"...", "business":"...", "quote":"...", "rating":5}</code>.
+          Use only real customers, with their permission. JSON array. Each object: <code>{"name":"...", "business":"...", "quote":"...", "rating":5}</code>.
           <br>Example:
           <pre style="background:#0f172a;color:#f1f5f9;padding:8px;border-radius:8px;font-size:.78rem;overflow:auto">[
-  {"name":"Rohan Patel", "business":"Krishna Mobile Zone", "quote":"Reviews jumped from 60 to 280 in 2 months. Mind-blowing.", "rating":5}
+  {"name":"Rohan Patel", "business":"Krishna Mobile Zone", "quote":"Customers scan it while they pay. Very simple to use.", "rating":5}
 ]</pre>
         </div>
       </div>

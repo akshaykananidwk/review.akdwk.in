@@ -8,8 +8,9 @@ require_once __DIR__ . '/../helpers/whatsapp_notify_helper.php';
 require_once __DIR__ . '/Logger.php';
 
 /**
- * Private 1-3 star feedback: storing it, telling the owner, and reading
- * it back in the client panel.
+ * Private messages from customers to the business: storing them, telling
+ * the owner, and reading them back in the client panel. Open to every
+ * rating, and never a replacement for a public review.
  *
  * Until this class existed the text was written to internal_feedback and
  * never read again — no panel showed it and nobody was told.
@@ -141,7 +142,7 @@ final class CustomerFeedbackService
         $mobile = trim((string)($feedback['customer_mobile'] ?? ''));
 
         return 'Namaste ' . trim($businessName) . "! 🔔\n"
-            . 'A customer gave you ' . (int)$feedback['rating'] . "★ and wrote:\n\n"
+            . 'A customer sent you a private message (rated ' . (int)$feedback['rating'] . "★):\n\n"
             . '"' . $text . "\"\n\n"
             . 'Name: ' . ($name !== '' ? $name : 'not given') . "\n"
             . 'Mobile: ' . ($mobile !== '' ? $mobile : 'not given') . "\n\n"

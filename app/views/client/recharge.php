@@ -54,8 +54,8 @@ require __DIR__ . '/partials/layout_head.php';
 
 <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
   <section class="card"><div>Wallet Balance</div><div class="v">&#8377;<?= (int)$client['wallet_balance'] ?></div></section>
-  <section class="card"><div>Price Per Review</div><div class="v">&#8377;<?= (int)$pricePerReview ?></div></section>
-  <section class="card"><div>Reviews You Can Run Now</div><div class="v"><?= (int)floor((int)$client['wallet_balance'] / max(1, $pricePerReview)) ?></div></section>
+  <section class="card"><div>Price Per Customer Sent to Google</div><div class="v">&#8377;<?= (int)$pricePerReview ?></div></section>
+  <section class="card"><div>Customers You Can Send Now</div><div class="v"><?= (int)floor((int)$client['wallet_balance'] / max(1, $pricePerReview)) ?></div></section>
   <section class="card">
     <div>Valid Until</div>
     <div class="v" style="font-size:1.15rem">
@@ -90,7 +90,10 @@ require __DIR__ . '/partials/layout_head.php';
   <?php else: ?>
     <div class="plan-grid">
       <?php foreach ($plans as $plan): ?>
-        <?php $totalCredits = (int)$plan['credits'] + (int)$plan['bonus_credits']; ?>
+        <?php
+          $totalCredits = (int)$plan['credits'] + (int)$plan['bonus_credits'];
+          $fitsWallet = $totalCredits <= WalletService::MAX_BALANCE - (int)$client['wallet_balance'];
+        ?>
         <div class="plan <?= (int)$plan['is_popular'] === 1 ? 'popular' : '' ?>">
           <?php if ((int)$plan['is_popular'] === 1): ?><span class="badge">MOST POPULAR</span><?php endif; ?>
           <h3><?= htmlspecialchars((string)$plan['name']) ?></h3>
@@ -100,7 +103,7 @@ require __DIR__ . '/partials/layout_head.php';
           <?php if ((int)$plan['bonus_credits'] > 0): ?>
             <span class="bonus">+ <?= (int)$plan['bonus_credits'] ?> bonus</span>
           <?php endif; ?>
-          <div style="color:#475569;font-size:.85rem">≈ <?= (int)floor($totalCredits / max(1, $pricePerReview)) ?> reviews</div>
+          <div style="color:#475569;font-size:.85rem">For <?= (int)floor($totalCredits / max(1, $pricePerReview)) ?> customers sent to Google</div>
           <div style="color:#005f8f;font-size:.88rem;font-weight:700;margin-top:6px">
             📅 <?= htmlspecialchars(formatValidityDaysLabel(max(1, (int)($plan['duration_days'] ?? 30)))) ?>
           </div>
@@ -108,9 +111,12 @@ require __DIR__ . '/partials/layout_head.php';
                   class="pay-btn"
                   data-plan-id="<?= (int)$plan['id'] ?>"
                   data-plan-name="<?= htmlspecialchars((string)$plan['name']) ?>"
-                  <?= !$razorpayConfigured ? 'disabled' : '' ?>>
+                  <?= !$razorpayConfigured || !$fitsWallet ? 'disabled' : '' ?>>
             Pay &#8377;<?= (int)$plan['price_inr'] ?>
           </button>
+          <?php if (!$fitsWallet): ?>
+            <div style="color:#991b1b;font-size:.85rem;margin-top:8px">This pack has more credits than your wallet can hold.</div>
+          <?php endif; ?>
         </div>
       <?php endforeach; ?>
     </div>
@@ -156,7 +162,7 @@ require __DIR__ . '/partials/layout_head.php';
 
 <?php if ($razorpayConfigured): ?>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<?php require __DIR__ . '/../partials/track_event.php'; ?>
+<?php require_once __DIR__ . '/../partials/track_event.php'; ?>
 <script>
 (function(){
   const csrf = <?= json_encode($csrfToken) ?>;
@@ -164,10 +170,10 @@ require __DIR__ . '/partials/layout_head.php';
   const orderUrl  = <?= json_encode(APP_URL . '/client_recharge.php') ?>;
 
   const toast = document.getElementById('toast');
-  function showToast(msg, type){
+  function showToast(msg, type, seconds){
     toast.textContent = msg;
     toast.className = 'toast show ' + (type || '');
-    setTimeout(function(){ toast.className = 'toast'; }, 5000);
+    setTimeout(function(){ toast.className = 'toast'; }, (seconds || 5) * 1000);
   }
 
   document.querySelectorAll('.pay-btn').forEach(function(btn){
@@ -223,6 +229,12 @@ require __DIR__ . '/partials/layout_head.php';
                 });
                 setTimeout(function(){ window.location.reload(); }, 1500);
               } else {
+                if (vdata.payment_received) {
+                  // Paid, but not credited: do not invite a second payment.
+                  showToast(vdata.message, 'error', 60);
+                  btn.textContent = 'Payment received';
+                  return;
+                }
                 showToast('Verification failed: ' + (vdata.message || 'Unknown error'), 'error');
                 btn.disabled = false;
                 btn.textContent = originalText;
@@ -256,4 +268,11 @@ require __DIR__ . '/partials/layout_head.php';
 </script>
 <?php endif; ?>
 
+<?php
+// Without a choice here a paid pack could never be measured. Only shown
+// when there is something to agree to, and only until a choice is made.
+if ($gaId !== '' || $metaPixelId !== '') {
+    require __DIR__ . '/../partials/cookie_banner.php';
+}
+?>
 <?php require __DIR__ . '/partials/layout_foot.php'; ?>

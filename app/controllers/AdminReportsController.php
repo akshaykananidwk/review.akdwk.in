@@ -112,7 +112,7 @@ final class AdminReportsController
             ':to'   => $to   . ' 23:59:59',
         ];
 
-        // Total reviews redirected to Google (5-star flow consumed).
+        // Customers who went on to Google, whatever they rated.
         $totalRedirect = (int)$this->one($pdo, "
             SELECT COUNT(*) c FROM review_sessions
             WHERE flow_type = 'google_redirect'
@@ -120,7 +120,7 @@ final class AdminReportsController
               AND completed_at BETWEEN :from AND :to
         ", $params);
 
-        // Internal feedback (1-3 stars).
+        // Private messages to the businesses.
         $totalInternal = (int)$this->one($pdo, "
             SELECT COUNT(*) c FROM internal_feedback
             WHERE created_at BETWEEN :from AND :to
@@ -146,7 +146,7 @@ final class AdminReportsController
         ", $params);
 
         return [
-            'total_5star_redirected' => $totalRedirect,
+            'total_sent_to_google' => $totalRedirect,
             'total_internal_feedback' => $totalInternal,
             'new_businesses' => $newBusinesses,
             'active_businesses' => $activeBusinesses,
@@ -165,7 +165,7 @@ final class AdminReportsController
                 c.mobile,
                 bc.category_name,
                 c.wallet_balance,
-                COALESCE(rs.redirected,0) AS total_5star,
+                COALESCE(rs.redirected,0) AS sent_to_google,
                 COALESCE(ifc.internal_count,0) AS total_internal
             FROM clients c
             INNER JOIN business_categories bc ON bc.id = c.category_id
@@ -183,7 +183,7 @@ final class AdminReportsController
                 WHERE created_at BETWEEN :from2 AND :to2
                 GROUP BY client_id
             ) ifc ON ifc.client_id = c.id
-            ORDER BY total_5star DESC, c.business_name ASC
+            ORDER BY sent_to_google DESC, c.business_name ASC
             LIMIT 200
         ");
         $stmt->execute([

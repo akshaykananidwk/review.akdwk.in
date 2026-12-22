@@ -33,3 +33,9 @@ database/Database.sql
 # offer from 3 years to 1 year; the offer itself is now gone, and
 # 2026_11_18_platform_is_paid_remove_free_offers.sql does the whole job.
 database/migrations/2026_11_18_remove_three_year_free_offer.sql
+
+# --- v1.8.0 (Google review policy) ----------------------------------
+# These wrote ready-made reviews for customers to post. Google allows
+# only the customer's own words.
+app/cron_jobs/RefillBufferJob.php
+tools/fix_buffer_once.php

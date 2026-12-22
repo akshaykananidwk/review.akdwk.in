@@ -23,17 +23,15 @@ try {
         case 'submit_feedback':
             $controller->submitFeedbackAjax();
             break;
-        case 'get_positive_review':
-            $controller->getPositiveReviewAjax();
-            break;
         case 'polish_review':
             $controller->polishReviewAjax();
             break;
-        case 'mark_review_used':
-            $controller->markReviewUsedAjax();
+        case 'post_on_google':
+            $controller->postOnGoogleAjax();
             break;
         default:
-            echo json_encode(['ok' => false, 'message' => 'Invalid action']);
+            // Also reached by a page that was open while the site was updated.
+            echo json_encode(['ok' => false, 'message' => 'Please scan the QR code again.']);
             break;
     }
 } catch (Throwable) {

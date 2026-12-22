@@ -6,6 +6,9 @@ require_once __DIR__ . '/../app/helpers/settings_helper.php';
 
 $pdo = getPDO();
 
+require_once __DIR__ . '/../app/services/AttributionService.php';
+AttributionService::remember();
+
 // AK Earn: count this landing-page view for the daily totals push. One
 // tiny upsert, wrapped so a missing table or a busy database can never
 // cost us the page.
@@ -20,22 +23,23 @@ $supportMobile  = getSystemSetting($pdo, 'support_mobile', '');
 $helplineNumber = getSystemSetting($pdo, 'helpline_number', $supportMobile);
 $globalLogoPath = getSystemSetting($pdo, 'global_logo_path', '');
 
-$heroHeadline    = getSystemSetting($pdo, 'landing_hero_headline', 'Get More 5-Star Google Reviews — Automatically.');
-$heroSubheadline = getSystemSetting($pdo, 'landing_hero_subheadline', 'AI-powered review collection for local businesses. Customers scan a QR code, share their experience, and your Google profile shines.');
+require_once __DIR__ . '/../app/helpers/review_policy_helper.php';
+$heroHeadline    = homepageText($pdo, 'landing_hero_headline', 'Make It Easy for Every Customer to Review You on Google.');
+$heroSubheadline = homepageText($pdo, 'landing_hero_subheadline', 'Put a QR standee on your counter. Customers scan it, write about their visit in their own words, and post it on Google.');
 $heroVideoUrl    = trim(getSystemSetting($pdo, 'landing_hero_video_url', ''));
 $demoToken       = trim(getSystemSetting($pdo, 'landing_demo_qr_token', ''));
 $showPricing     = (int)getSystemSetting($pdo, 'landing_show_pricing', '1') === 1;
 $testimonialsRaw = getSystemSetting($pdo, 'landing_testimonials', '[]');
 $testimonials    = json_decode($testimonialsRaw, true);
-if (!is_array($testimonials)) { $testimonials = []; }
+$testimonials = is_array($testimonials) ? withoutReviewClaims($testimonials) : [];
 
 $howItWorksRaw = getSystemSetting($pdo, 'homepage_how_it_works', '[]');
 $howItWorks = json_decode($howItWorksRaw, true);
-if (!is_array($howItWorks) || empty($howItWorks)) {
+if (!is_array($howItWorks) || empty($howItWorks) || withoutReviewClaims($howItWorks) !== array_values($howItWorks)) {
     $howItWorks = [
         'Customer scans your QR code',
-        'They tap a star rating (1-5)',
-        '5-stars go to Google, low ratings stay private',
+        'They choose a star rating and write in their own words',
+        'They post it on Google with one button, whatever the rating',
     ];
 }
 
@@ -99,24 +103,24 @@ $helplineTel = preg_replace('/[^0-9+]/', '', $helplineNumber) ?? '';
 // ---------------------------------------------------------------------------
 // SEO (all overridable from Global Settings; strong keyword-rich defaults).
 // ---------------------------------------------------------------------------
-$seoTitle = getSystemSetting(
+$seoTitle = homepageText(
     $pdo,
     'seo_title',
-    $systemName . ' — Google Review QR Code Stand & AI Review Software for Local Business India'
+    $systemName . ' — Google Review QR Code Stand & Software for Local Business India'
 );
-$seoDescription = getSystemSetting(
+$seoDescription = homepageText(
     $pdo,
     'seo_description',
-    'Get more 5-star Google reviews automatically with a smart QR code standee, AI review generator, '
-    . 'star-rating gating and daily WhatsApp reports. Simple wallet pricing for shops, hotels '
-    . 'and services across Gujarat — pay only for the reviews you collect.'
+    'A QR code standee that takes your customers to your Google review page, where they write in '
+    . 'their own words. Private messages and daily WhatsApp reports for shops, hotels and services '
+    . 'across Gujarat, with simple wallet pricing.'
 );
-$seoKeywords = getSystemSetting(
+$seoKeywords = homepageText(
     $pdo,
     'seo_keywords',
     'google review qr code, google review stand, google review software india, increase google reviews, '
-    . 'review qr code standee, ai review generator, google review system gujarat, google review dwarka, '
-    . 'review management software, 5 star review qr code, whatsapp review report, review qr stand price'
+    . 'review qr code standee, google review system gujarat, google review dwarka, '
+    . 'review management software, whatsapp review report, review qr stand price'
 );
 // This is a paid platform. Nothing on this page may advertise a free
 // period unless one is actually configured, so any wording about a trial
@@ -127,7 +131,7 @@ $trialPeriod = $trialDays > 0 ? humanValidityPeriod($trialDays) : null;
 $signupBonusCredits = max(0, (int)getSystemSetting($pdo, 'signup_bonus_amount', '0'));
 
 $offerEnabled = (int)getSystemSetting($pdo, 'landing_offer_enabled', '0') === 1;
-$offerText = getSystemSetting(
+$offerText = homepageText(
     $pdo,
     'landing_offer_text',
     $trialPeriod !== null
@@ -138,16 +142,17 @@ $offerText = getSystemSetting(
 // FAQ (visible section + FAQPage schema) — editable via `landing_faqs` JSON.
 $faqsRaw = getSystemSetting($pdo, 'landing_faqs', '');
 $faqs = json_decode($faqsRaw, true);
-if (!is_array($faqs) || $faqs === []) {
+$faqs = is_array($faqs) ? withoutReviewClaims($faqs) : [];
+if ($faqs === []) {
     $faqs = [
-        ['q' => 'What is a Google review QR code stand?', 'a' => 'It is a printed standee with a unique QR code for your business. Customers scan it, tap a star rating, and 4–5 star customers are guided straight to your Google review page — so your Google profile grows automatically.'],
-        ['q' => 'How does the AI review generator work?', 'a' => 'The system keeps a ready buffer of natural, category-aware review texts for your business. A happy customer just taps once — no typing needed — and posts the review on Google in seconds.'],
-        ['q' => 'What happens when a customer gives 1–3 stars?', 'a' => 'Low ratings are captured privately as internal feedback and never pushed to Google. You see the feedback in your dashboard and can fix the issue — your public rating only goes up.'],
-        ['q' => 'How does the pricing work?', 'a' => 'It is a wallet, like a mobile recharge. You top up credits and one credit is used each time a customer is served a ready review. There is no monthly contract and no setup fee, so a quiet month simply costs you less.'],
-        ['q' => 'Do I need any technical knowledge?', 'a' => 'No. Register your business, download your print-ready QR standee, and place it on your counter. Everything else — review flow, WhatsApp reports, analytics — runs automatically.'],
+        ['q' => 'What is a Google review QR code stand?', 'a' => 'It is a printed standee with a unique QR code for your business. A customer scans it, chooses a star rating, writes about the visit in their own words and posts it on your Google review page.'],
+        ['q' => 'Who writes the review?', 'a' => 'The customer does. The page asks a few simple questions, such as what they bought and how the service was, to help them think of what to say. Nothing is written for them. If they like, they can have the spelling of their own text checked.'],
+        ['q' => 'What happens when a customer gives a low rating?', 'a' => 'The same as for any other rating: every customer gets the same Post on Google button. Anyone can also send you a private message from the page, and you can read those in your dashboard.'],
+        ['q' => 'How does the pricing work?', 'a' => 'It is a wallet, like a mobile recharge. You top up credits and credits are used once for each customer who goes on to Google to post a review. There is no monthly contract and no setup fee, so a quiet month simply costs you less.'],
+        ['q' => 'Do I need any technical knowledge?', 'a' => 'No. Register your business, download your print-ready QR standee, and place it on your counter. The review page, WhatsApp reports and dashboard are already set up for you.'],
         ['q' => 'Do I have to pay before I can start?', 'a' => ($trialPeriod !== null
             ? 'New businesses get ' . $trialPeriod['en'] . ' to try the system, and recharge when it ends.'
-            : 'Yes. Register your business, recharge your wallet, and your QR standee goes live straight away. You only pay for the reviews you actually collect.')],
+            : 'Yes. Register your business, recharge your wallet, and your QR standee goes live straight away. Credits are used only when a customer goes on to Google.')],
     ];
 }
 
@@ -173,13 +178,13 @@ $jsonLd = [
         'url' => $canonicalUrl,
         'description' => $seoDescription,
         // Declaring price 0 told Google this was free software. It is a
-        // paid wallet product, so the offer quotes the real per-review
-        // price from settings.
+        // paid wallet product, so the offer quotes the real price per
+        // customer sent to Google, from settings.
         'offers' => [
             '@type' => 'Offer',
             'price' => (string)max(1, (int)getSystemSetting($pdo, 'price_per_review', '1')),
             'priceCurrency' => 'INR',
-            'description' => 'Wallet-based pricing — pay per review collected, no monthly contract',
+            'description' => 'Wallet-based pricing: credits are used once for each customer who goes to Google to post a review, no monthly contract',
         ],
     ],
     [
@@ -431,7 +436,7 @@ $jsonLd = [
         <?php elseif ($trialPeriod !== null): ?>
           <span>✅ <strong><?= htmlspecialchars($trialPeriod['en']) ?> to try it</strong></span>
         <?php else: ?>
-          <span>✅ <strong>Pay only per review</strong></span>
+          <span>✅ <strong>Pay only for what you use</strong></span>
         <?php endif; ?>
         <span>✅ <strong>No setup fee</strong></span>
         <span>✅ <strong>Cancel anytime</strong></span>
@@ -468,7 +473,7 @@ $jsonLd = [
   <div class="container">
     <div class="section-eyebrow">Why Choose Us</div>
     <h2 class="section-title">Built specifically for local businesses</h2>
-    <p class="section-sub">From a chai stall to a luxury hotel — our review engine handles the full journey: customer → QR → smart gating → Google profile.</p>
+    <p class="section-sub">From a chai stall to a luxury hotel — one simple path: customer → QR code → their own words → your Google profile.</p>
     <div class="features-grid">
       <div class="feature">
         <div class="ico">QR</div>
@@ -476,14 +481,14 @@ $jsonLd = [
         <p>Pick from 50+ Canva-style designs and download a print-ready standee in seconds. Each business gets a dynamic, unique QR.</p>
       </div>
       <div class="feature">
-        <div class="ico">AI</div>
-        <h3>AI Review Generator</h3>
-        <p>Pre-built buffer of category-aware, human-sounding reviews. Customers tap and post — no thinking required.</p>
+        <div class="ico">✍️</div>
+        <h3>In the Customer's Own Words</h3>
+        <p>Simple questions help customers think of what to say. They write the review themselves, and can have the spelling checked.</p>
       </div>
       <div class="feature">
         <div class="ico">★</div>
-        <h3>Smart Star Gating</h3>
-        <p>5-stars go straight to Google. 1-3 stars stay private as internal feedback. Your public rating only goes up.</p>
+        <h3>Same Button for Every Rating</h3>
+        <p>Every customer gets the same Post on Google button, as Google's review policy requires. A private message to you is an extra choice, open to everyone.</p>
       </div>
       <div class="feature">
         <div class="ico">₹</div>
@@ -493,12 +498,12 @@ $jsonLd = [
       <div class="feature">
         <div class="ico">📊</div>
         <h3>Real-Time Analytics</h3>
-        <p>Track today's reviews, week-over-week growth, wallet activity, and buffer health from a single dashboard.</p>
+        <p>Track customers sent to Google, private messages and wallet activity from a single dashboard.</p>
       </div>
       <div class="feature">
         <div class="ico">💬</div>
         <h3>Daily WhatsApp Reports</h3>
-        <p>10 PM IST report straight to your WhatsApp: how many reviews you got today vs yesterday + a daily nudge.</p>
+        <p>10 PM IST report straight to your WhatsApp: how many customers went to Google to post a review, today and yesterday.</p>
       </div>
     </div>
   </div>
@@ -509,7 +514,7 @@ $jsonLd = [
   <div class="container">
     <div class="section-eyebrow">In 3 simple steps</div>
     <h2 class="section-title">How it works</h2>
-    <p class="section-sub">No tech skills needed. Print one QR standee and watch reviews start flowing.</p>
+    <p class="section-sub">No tech skills needed. Print one QR standee and place it where customers can see it.</p>
     <div class="steps">
       <?php foreach ($howItWorks as $step): ?>
         <div class="step">
@@ -608,7 +613,7 @@ $jsonLd = [
 <section>
   <div class="container">
     <div class="cta-band">
-      <h2>Ready to get more 5-star Google reviews?</h2>
+      <h2>Ready to make reviewing easy for your customers?</h2>
       <p>Register your business<?= $signupBonusCredits > 0 ? ', claim your sign-up bonus,' : '' ?> and download your QR standee in under 2 minutes.</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
         <a href="<?= APP_URL ?>/register.php" class="btn btn-primary btn-lg">Create Your Account →</a>
@@ -628,7 +633,7 @@ $jsonLd = [
         <a class="brand" href="<?= APP_URL ?>/" style="color:#fff">
           <span class="b-logo">K</span><span><?= htmlspecialchars($systemName) ?></span>
         </a>
-        <p style="margin:12px 0 0;color:#94a3b8;max-width:340px;font-size:.9rem">AI-powered Google review collection for local businesses across India.</p>
+        <p style="margin:12px 0 0;color:#94a3b8;max-width:340px;font-size:.9rem">Google review collection for local businesses across India.</p>
       </div>
       <div>
         <h4>Product</h4>

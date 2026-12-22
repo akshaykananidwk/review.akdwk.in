@@ -76,39 +76,11 @@ require __DIR__ . '/partials/layout_head.php';
           </div>
         <?php endif; ?>
       </div>
-      <div class="hint">AI will weave 1-2 of these naturally into generated reviews.</div>
-    </div>
-
-    <div class="grid" style="margin-top:6px">
-      <div>
-        <label>Review Tone</label>
-        <?php $tone = (string)($client['review_tone'] ?? 'Professional'); ?>
-        <select name="review_tone">
-          <option value="Professional" <?= $tone === 'Professional' ? 'selected' : '' ?>>Professional</option>
-          <option value="Funny" <?= $tone === 'Funny' ? 'selected' : '' ?>>Funny</option>
-          <option value="Enthusiastic" <?= $tone === 'Enthusiastic' ? 'selected' : '' ?>>Enthusiastic</option>
-          <option value="Casual" <?= $tone === 'Casual' ? 'selected' : '' ?>>Casual</option>
-        </select>
-      </div>
-    </div>
-
-    <div>
-      <label>SEO Keywords (up to 3, comma separated)</label>
-      <input name="seo_keywords" value="<?= htmlspecialchars((string)($client['seo_keywords'] ?? '')) ?>" placeholder="Best CCTV in Dwarka, Fast Computer Repair, Trusted Service">
-      <div class="hint">AI will naturally include 1-2 of these exact keywords in generated reviews.</div>
     </div>
 
     <div class="hint" style="margin-top:8px">Wallet Balance: <strong><?= (int)($client['wallet_balance'] ?? 0) ?></strong> credits &middot; <a href="<?= APP_URL ?>/client_wallet.php">View wallet history</a></div>
     <button class="btn" type="submit" style="margin-top:10px">Save Profile</button>
   </form>
-  <form method="post" style="margin-top:8px">
-      <?= csrfField() ?>
-    <input type="hidden" name="action" value="preview_demo">
-    <button class="btn btn-ghost" type="submit">Preview Review Demo</button>
-  </form>
-  <?php if (!empty($demoReview)): ?>
-    <div style="margin-top:10px;border:1px dashed #cbd5e1;background:#fff;padding:12px;border-radius:10px;white-space:pre-wrap"><?= htmlspecialchars($demoReview) ?></div>
-  <?php endif; ?>
 </div>
 
 <script>

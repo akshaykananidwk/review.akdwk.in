@@ -9,11 +9,11 @@ require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../helpers/audit_helper.php';
 require_once __DIR__ . '/../services/QrService.php';
-require_once __DIR__ . '/../services/AiReviewService.php';
 require_once __DIR__ . '/../services/StandeeComposerService.php';
 require_once __DIR__ . '/../services/WalletService.php';
 require_once __DIR__ . '/../services/WhatsAppService.php';
 require_once __DIR__ . '/../services/SignupSourceService.php';
+require_once __DIR__ . '/../services/AttributionService.php';
 require_once __DIR__ . '/../helpers/rate_limit_helper.php';
 require_once __DIR__ . '/../services/Logger.php';
 
@@ -27,6 +27,7 @@ final class ClientController
         secureSessionStart();
         $pdo = getPDO();
         (new SignupSourceService($pdo))->remember();
+        AttributionService::remember();
         $categories = $pdo->query("SELECT id, category_name FROM business_categories WHERE is_active = 1 ORDER BY category_name")->fetchAll();
         if ($this->hasFacilitiesCategoryColumn($pdo)) {
             $facilities = $pdo->query("
@@ -162,6 +163,7 @@ final class ClientController
 
             $signupSource = new SignupSourceService($pdo);
             $signupSource->record($clientId);
+            (new AttributionService($pdo))->saveForClient($clientId);
 
             if (is_array($selectedFacilities)) {
                 if ($this->hasFacilitiesCategoryColumn($pdo)) {
@@ -208,14 +210,6 @@ final class ClientController
             $iq = $pdo->prepare("INSERT INTO client_qr_codes (client_id, qr_token, public_review_url, qr_image_path, is_active, generated_at) VALUES (:c,:t,:u,:p,1,NOW())");
             $iq->execute([':c' => $clientId, ':t' => $token, ':u' => $publicUrl, ':p' => $relative]);
 
-            $ai = new AiReviewService($pdo);
-            // Registration must never hang: do one quick refill attempt and defer remaining gap to background cron.
-            $ai->fillBufferToTarget($clientId, AiReviewService::BUFFER_TARGET);
-            $pdo->prepare("
-                INSERT INTO ai_generation_jobs (client_id, trigger_source, status, requested_count, generated_count, attempt_count, created_at)
-                VALUES (:client_id, 'client_registered', 'queued', :buf, 0, 0, NOW())
-            ")->execute([':client_id' => $clientId, ':buf' => AiReviewService::BUFFER_TARGET]);
-
             // ---------- Sign-up bonus (configurable in Global Settings) ----------
             $signupBonus = max(0, (int)getSystemSetting($pdo, 'signup_bonus_amount', '0'));
             $bonusGiven = 0;
@@ -254,6 +248,7 @@ final class ClientController
 
             $pdo->commit();
             $signupSource->forget();
+            AttributionService::forget();
 
             secureSessionStart();
             session_regenerate_id(true);
