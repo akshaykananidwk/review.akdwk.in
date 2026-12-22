@@ -9,6 +9,7 @@ require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../helpers/subscription_helper.php';
 require_once __DIR__ . '/../services/RazorpayService.php';
 require_once __DIR__ . '/../services/AkEarnService.php';
+require_once __DIR__ . '/../services/PurchaseEventService.php';
 
 final class SubscriptionController
 {
@@ -110,6 +111,14 @@ final class SubscriptionController
             ':notes' => json_encode(['plan' => $plan, 'order' => $resp['order']], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         ]);
 
+        (new PurchaseEventService($pdo))->remember(
+            $orderId,
+            $clientId,
+            'plan-' . (int)$plan['id'],
+            (string)$plan['name'],
+            (int)$plan['price_inr']
+        );
+
         // AK Earn: subscription order created (not yet paid).
         try {
             (new AkEarnService($pdo))->queueOrder(
@@ -174,6 +183,7 @@ final class SubscriptionController
             return;
         }
 
+        (new PurchaseEventService($pdo))->dropIfConsentWithdrawn($orderId);
         $result = $this->markSubscriptionPaid($pdo, $orderId, $paymentId, $signature, $clientId);
         echo json_encode($result);
     }
@@ -264,6 +274,7 @@ final class SubscriptionController
             ]);
 
             $pdo->commit();
+            (new PurchaseEventService($pdo))->paid($orderId);
 
             // AK Earn: a subscription payment landed. Reached only on the
             // fresh transition to paid — the already-paid branch returned

@@ -65,7 +65,7 @@ final class SubscriptionExpiryJob
                 if ($daysBefore === 0) {
                     $message = "Namaste {$business}! ⚠️\n"
                         . "Your {$systemName} plan expires TODAY ({$targetDate}).\n"
-                        . "Renew now to keep your review page open for customers:\n{$renewUrl}";
+                        . "Renew now, or your customers will not see the \"Post on Google\" button from tomorrow:\n{$renewUrl}";
                     $expiredNoticed++;
                 } else {
                     $message = "Namaste {$business}! 🔔\n"

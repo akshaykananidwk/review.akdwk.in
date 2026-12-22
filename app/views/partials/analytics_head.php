@@ -10,7 +10,7 @@
  * already accepted, or when cookie_banner.php calls it.
  *
  * No event may carry a name, phone number or email address:
- *  - trackEvent() callers pass only pack and amount;
+ *  - trackEvent() callers pass none;
  *  - Analytics gets the page address without unknown parameters;
  *  - the Pixel never downloads its remote settings, which is how automatic
  *    advanced matching (reading form fields) would be switched on.

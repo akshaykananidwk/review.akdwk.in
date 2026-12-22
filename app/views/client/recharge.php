@@ -5,12 +5,12 @@ $pageTitle = 'Recharge Wallet';
 $activeMenu = 'recharge';
 $clientForLayout = $client;
 $validUntil = trim((string)($client['subscription_valid_until'] ?? ''));
-$isRenewFlow = isset($_GET['renew']) && (string)$_GET['renew'] === '1';
 $accessActive = $validUntil !== '' && strcmp($validUntil, date('Y-m-d')) >= 0;
 // This page explains the expiry in context, with the plans to fix it
 // right below. The layout's generic notice would just repeat it.
 $suppressPlanNotice = true;
-// The one panel page Analytics runs on: a paid pack is a key event.
+// The one panel page Analytics runs on. The payment itself is reported by
+// PurchaseEventService from the server; it joins that to this visit.
 $withAnalytics = true;
 require __DIR__ . '/partials/layout_head.php';
 ?>
@@ -41,14 +41,14 @@ require __DIR__ . '/partials/layout_head.php';
   @keyframes slideIn{from{transform:translateX(60px);opacity:0}to{transform:translateX(0);opacity:1}}
 </style>
 
-<?php if ($isRenewFlow && !$accessActive): ?>
+<?php if (!$accessActive): ?>
   <div class="gateway-warning" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">
-    <strong>Your platform validity has expired.</strong> Recharge any plan below to restore QR reviews and dashboard access (credits + validity, like mobile recharge).
+    <strong><?= htmlspecialchars($validity['headline'] !== '' ? $validity['headline'] : 'Your plan is not active') ?>.</strong> <?= htmlspecialchars($validity['detail']) ?>
+    Your customers can still send you <a href="<?= APP_URL ?>/client_feedback.php" style="color:inherit;font-weight:700">private messages</a>. Any plan below gives credits and validity, like a mobile recharge.
   </div>
 <?php elseif ($validUntil !== ''): ?>
   <div class="msg" style="margin-bottom:14px">
     Platform active until <strong><?= htmlspecialchars($validUntil) ?></strong>.
-    <?php if (!$accessActive): ?> (expired — recharge to continue)<?php endif; ?>
   </div>
 <?php endif; ?>
 
@@ -162,7 +162,6 @@ require __DIR__ . '/partials/layout_head.php';
 
 <?php if ($razorpayConfigured): ?>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<?php require_once __DIR__ . '/../partials/track_event.php'; ?>
 <script>
 (function(){
   const csrf = <?= json_encode($csrfToken) ?>;
@@ -179,7 +178,6 @@ require __DIR__ . '/partials/layout_head.php';
   document.querySelectorAll('.pay-btn').forEach(function(btn){
     btn.addEventListener('click', async function(){
       const planId = btn.getAttribute('data-plan-id');
-      const planName = btn.getAttribute('data-plan-name');
       const originalText = btn.textContent;
       btn.disabled = true;
       btn.textContent = 'Preparing payment…';
@@ -220,13 +218,6 @@ require __DIR__ . '/partials/layout_head.php';
               const vdata = await vr.json();
               if (vdata.ok) {
                 showToast(vdata.message || 'Payment successful!', 'success');
-                const paid = data.amount / 100;
-                trackEvent('purchase', {
-                  transaction_id: data.order_id,
-                  value: paid,
-                  currency: data.currency,
-                  items: [{ item_id: 'recharge-' + planId, item_name: planName, price: paid, quantity: 1 }]
-                });
                 setTimeout(function(){ window.location.reload(); }, 1500);
               } else {
                 if (vdata.payment_received) {

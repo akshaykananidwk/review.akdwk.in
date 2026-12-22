@@ -28,6 +28,7 @@ final class ClientController
         $pdo = getPDO();
         (new SignupSourceService($pdo))->remember();
         AttributionService::remember();
+        AkEarnService::rememberRef();
         $categories = $pdo->query("SELECT id, category_name FROM business_categories WHERE is_active = 1 ORDER BY category_name")->fetchAll();
         if ($this->hasFacilitiesCategoryColumn($pdo)) {
             $facilities = $pdo->query("

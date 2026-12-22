@@ -11,6 +11,7 @@ if (!isset($activeMenu)) {
 $adminMenu = [
     ['key' => 'dashboard',     'label' => 'Dashboard',          'href' => APP_URL . '/super_admin.php',                'icon' => 'D'],
     ['key' => 'businesses',    'label' => 'Manage Businesses',  'href' => APP_URL . '/admin_businesses.php',           'icon' => 'B'],
+    ['key' => 'active_clients', 'label' => 'Active Clients',    'href' => APP_URL . '/admin_active_clients.php',       'icon' => '☎'],
     ['key' => 'categories',    'label' => 'Categories & Facilities', 'href' => APP_URL . '/admin_category_facilities.php', 'icon' => 'C'],
     ['key' => 'standee_tpl',   'label' => 'Standee Templates',  'href' => APP_URL . '/admin_standee_templates.php',    'icon' => 'T'],
     ['key' => 'reports',       'label' => 'Reports',            'href' => APP_URL . '/admin_reports.php',              'icon' => 'R'],

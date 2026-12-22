@@ -16,6 +16,7 @@ require __DIR__ . '/partials/layout_head.php';
 </style>
 
 <?php if (!empty($flash)): ?><div class="msg"><?= htmlspecialchars($flash) ?></div><?php endif; ?>
+<?php if ($error !== ''): ?><div class="err"><?= htmlspecialchars($error) ?></div><?php endif; ?>
 <?php if (!empty($whatsappTestResult)): ?>
   <div class="<?= $whatsappTestResult['ok'] ? 'msg' : 'err' ?>">
     <strong>WhatsApp test:</strong> <?= htmlspecialchars($whatsappTestResult['message']) ?>
@@ -31,6 +32,7 @@ require __DIR__ . '/partials/layout_head.php';
       <div><label>System Name</label><input name="system_name" value="<?= htmlspecialchars($systemName) ?>" required></div>
       <div><label>Support Mobile</label><input name="support_mobile" value="<?= htmlspecialchars($supportMobile) ?>" placeholder="+91xxxxxxxxxx"></div>
       <div><label>Helpline / Lead Generation Number</label><input name="helpline_number" value="<?= htmlspecialchars($helplineNumber) ?>" placeholder="+91xxxxxxxxxx"><div class="hint">Shown on the homepage and demo page. Review pages show a sign-up link instead.</div></div>
+      <div><label>WhatsApp Button Number</label><input name="public_whatsapp_number" inputmode="tel" value="<?= htmlspecialchars($publicWhatsappNumber) ?>" placeholder="<?= htmlspecialchars($helplineNumber !== '' ? $helplineNumber : '+91xxxxxxxxxx') ?>"><div class="hint">Opens from the WhatsApp button on the homepage, demo and registration pages. Blank uses the helpline number.</div></div>
       <div><label>Master API Key (Admin Only)</label><input name="master_api_key" value="<?= htmlspecialchars($masterApiKey) ?>" required></div>
       <div><label>Price per Review (credits)</label><input type="number" min="1" step="1" name="price_per_review" value="<?= (int)$pricePerReview ?>" required></div>
       <div><label>Sign-up Bonus Amount (credits)</label><input type="number" min="0" step="1" name="signup_bonus_amount" value="<?= (int)$signupBonusAmount ?>"><div style="font-size:.78rem;color:#475569;margin-top:4px">New businesses are auto-credited this amount on registration. Set to 0 to disable.</div></div>
@@ -51,7 +53,11 @@ require __DIR__ . '/partials/layout_head.php';
         <div class="hint" style="margin-bottom:8px">Google Analytics and Meta Pixel are loaded only after a visitor presses <strong>Accept all</strong> on the cookie banner. Leave an ID blank and that service is never loaded.</div>
       </div>
       <div><label>Google Analytics 4 Measurement ID</label><input name="ga4_measurement_id" value="<?= htmlspecialchars($ga4MeasurementId ?? '') ?>" placeholder="G-XXXXXXXXXX"><div class="hint">From Google Analytics → Admin → Data Streams. Must look like <code>G-XXXXXXXXXX</code>.</div></div>
-      <div><label>Meta Pixel ID (optional)</label><input name="meta_pixel_id" inputmode="numeric" value="<?= htmlspecialchars($metaPixelId ?? '') ?>" placeholder="digits only"><div class="hint">From Meta Events Manager → Data Sources. Reports <code>CompleteRegistration</code>, <code>Purchase</code> and <code>Contact</code> (call or WhatsApp tapped). Keep <strong>Automatic advanced matching</strong> off there, so no name, phone or email is ever sent.</div></div>
+      <div><label>Google Analytics API secret</label><input type="password" name="ga4_api_secret" autocomplete="new-password" placeholder="<?= $ga4SecretSet ? 'Saved. Leave blank to keep it' : 'Not set' ?>"><div class="hint">From Google Analytics → Admin → Data Streams → your site → Measurement Protocol API secrets. Used by this server to report a payment once Razorpay has confirmed it.</div>
+        <?php if (($ga4MeasurementId ?? '') !== '' && !$ga4SecretSet): ?><div class="err" style="margin-top:6px">Payments are not reported to Google Analytics until this is filled in.</div><?php endif; ?></div>
+      <div><label>Meta Pixel ID (optional)</label><input name="meta_pixel_id" inputmode="numeric" value="<?= htmlspecialchars($metaPixelId ?? '') ?>" placeholder="digits only"><div class="hint">From Meta Events Manager → Data Sources. Reports <code>CompleteRegistration</code> and <code>Contact</code> (call or WhatsApp tapped). Keep <strong>Automatic advanced matching</strong> off there, so no name, phone or email is ever sent.</div></div>
+      <div><label>Meta Conversions API access token</label><input type="password" name="meta_capi_token" autocomplete="new-password" placeholder="<?= $metaTokenSet ? 'Saved. Leave blank to keep it' : 'Not set' ?>"><div class="hint">From Meta Events Manager → your Pixel → Settings → Conversions API → Generate access token. Used by this server to report <code>Purchase</code> once Razorpay has confirmed the payment.</div>
+        <?php if (($metaPixelId ?? '') !== '' && !$metaTokenSet): ?><div class="err" style="margin-top:6px">Payments are not reported to Meta until this is filled in.</div><?php endif; ?></div>
       <div><label>Google Search Console verification code</label><input name="google_site_verification" value="<?= htmlspecialchars($googleSiteVerification ?? '') ?>" placeholder="paste only the content value"><div class="hint">Choose the <strong>HTML tag</strong> method in Search Console and paste only the <code>content="..."</code> value here — not the whole tag.</div></div>
       <div style="grid-column:1/-1"><label>Social preview image (optional)</label><input name="seo_social_image" value="<?= htmlspecialchars($seoSocialImage ?? '') ?>" placeholder="leave blank to use the built-in card"><div class="hint">Shown when the site is shared on WhatsApp, Facebook or LinkedIn. Blank uses <a href="<?= APP_URL ?>/assets/og-default.png" target="_blank">the built-in 1200×630 card</a>. Use a full URL or a path like <code>uploads/social.png</code>.</div></div>
 
@@ -70,7 +76,7 @@ require __DIR__ . '/partials/layout_head.php';
         <div class="hint">Staff and clients share one login page, so <em>Every time</em> would show the code to staff as well. <em>Only after failed attempts</em> keeps normal sign-ins clean while a password-guessing script meets the code immediately and cannot get past it.</div>
       </div>
       <div><label>Show it after how many failures</label><input type="number" min="1" max="10" step="1" name="captcha_login_failures_before" value="<?= (int)($captchaFailuresBefore ?? 2) ?>"><div class="hint">Counted per IP address and per email over 15 minutes. Only used by the <em>after failed attempts</em> mode.</div></div>
-      <div><label>Sign-up free validity (days)</label><input type="number" min="0" step="1" name="signup_subscription_trial_days" value="<?= (int)$signupSubscriptionTrialDays ?>"><div class="hint"><strong>0 = paid from day one</strong> — a new business must recharge before their QR works. This is the default. Set a number only if you deliberately want to run a trial; the homepage then says so automatically.</div></div>
+      <div><label>Sign-up free validity (days)</label><input type="number" min="0" step="1" name="signup_subscription_trial_days" value="<?= (int)$signupSubscriptionTrialDays ?>"><div class="hint"><strong>0 = paid from day one</strong> — a new business must recharge before its customers see &ldquo;Post on Google&rdquo;. This is the default. Set a number only if you deliberately want to run a trial; the homepage then says so automatically.</div></div>
       <div>
         <label>Default Welcome Standee Template</label>
         <select name="default_welcome_standee_template_id">
@@ -252,16 +258,50 @@ require __DIR__ . '/partials/layout_head.php';
         <label>Customer Testimonials (JSON)</label>
         <textarea name="landing_testimonials" rows="8" style="font-family:monospace;font-size:.85rem"><?= htmlspecialchars(json_encode($landingTestimonials ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></textarea>
         <div class="hint">
-          Use only real customers, with their permission. JSON array. Each object: <code>{"name":"...", "business":"...", "quote":"...", "rating":5}</code>.
+          Use only real customers, with their permission. Each one stays hidden until you confirm it in the list below this form. JSON array. Each object: <code>{"name":"...", "business":"...", "quote":"...", "rating":5}</code>.
           <br>Example:
           <pre style="background:#0f172a;color:#f1f5f9;padding:8px;border-radius:8px;font-size:.78rem;overflow:auto">[
-  {"name":"Rohan Patel", "business":"Krishna Mobile Zone", "quote":"Customers scan it while they pay. Very simple to use.", "rating":5}
+  {"name":"Customer's name", "business":"Their business", "quote":"What they told you, in their own words.", "rating":5}
 ]</pre>
         </div>
       </div>
     </div>
     <button class="btn" type="submit">Save Landing Page</button>
   </form>
+</div>
+
+<div class="card" id="testimonials">
+  <h3 class="section-title">Testimonials on the Homepage</h3>
+  <p class="hint">A testimonial is shown only after you confirm in writing that it is from a real customer. Changing its text hides it again.</p>
+  <?php if ($landingTestimonials === []): ?><p>No testimonials saved.</p><?php endif; ?>
+  <?php foreach ($landingTestimonials as $testimonial):
+    $fields = testimonialFields($testimonial);
+    $testimonialKey = testimonialKey($testimonial);
+    $confirmation = $testimonialConfirmations[$testimonialKey] ?? null;
+    $claimFree = withoutReviewClaims([$testimonial]) !== [];
+  ?>
+    <div style="border-top:1px solid #e2e8f0;padding:12px 0">
+      <strong><?= htmlspecialchars($fields['name'] !== '' ? $fields['name'] : 'No name') ?></strong><?= $fields['business'] !== '' ? ', ' . htmlspecialchars($fields['business']) : '' ?>
+      &middot; <?= $fields['rating'] ?> of 5 stars
+      &middot; <strong style="color:<?= $confirmation !== null && $claimFree ? '#166534' : '#b91c1c' ?>"><?= $confirmation === null ? 'Hidden' : ($claimFree ? 'Shown on the homepage' : 'Confirmed, but hidden because of its text') ?></strong>
+      <p style="margin:6px 0">&ldquo;<?= htmlspecialchars($fields['quote']) ?>&rdquo;</p>
+      <?php if (!$claimFree): ?><p class="hint">This text makes a promise Google does not allow, so it is not shown even when confirmed. Please rewrite it above.</p><?php endif; ?>
+      <form method="post">
+        <?= csrfField() ?>
+        <input type="hidden" name="testimonial_key" value="<?= htmlspecialchars($testimonialKey) ?>">
+        <?php if ($confirmation === null): ?>
+          <input type="hidden" name="action" value="confirm_testimonial">
+          <label>How do you know this is a real customer, and that they agreed to be shown?
+            <input name="confirmation" required minlength="10" maxlength="500" placeholder="e.g. Registered client, sent this to me on WhatsApp on 12 Dec and said yes"></label>
+          <button class="btn" type="submit">Confirm and show</button>
+        <?php else: ?>
+          <input type="hidden" name="action" value="hide_testimonial">
+          <p class="hint">Confirmed on <?= htmlspecialchars((string)($confirmation['at'] ?? '')) ?>: <?= htmlspecialchars((string)($confirmation['note'] ?? '')) ?></p>
+          <button class="btn btn-ghost" type="submit">Hide it</button>
+        <?php endif; ?>
+      </form>
+    </div>
+  <?php endforeach; ?>
 </div>
 
 <div class="card">

@@ -1011,6 +1011,7 @@ final class SuperAdminController
         requireAdminLogin();
         $pdo = getPDO();
         $flash = '';
+        $error = '';
         $whatsappTestResult = null;
         $adminId = (int)$_SESSION['admin_id'];
 
@@ -1018,6 +1019,35 @@ final class SuperAdminController
             // Reject forged cross-site submissions before any state changes.
             csrfRequireValidToken();
             $action = (string)($_POST['action'] ?? '');
+            if ($action === 'confirm_testimonial' || $action === 'hide_testimonial') {
+                $key = (string)($_POST['testimonial_key'] ?? '');
+                $note = trim(mb_scrub((string)($_POST['confirmation'] ?? '')));
+                $saved = json_decode(getSystemSetting($pdo, 'landing_testimonials', '[]'), true);
+                $saved = array_combine(array_map('testimonialKey', is_array($saved) ? $saved : []), is_array($saved) ? $saved : []);
+                $confirmations = array_intersect_key(testimonialConfirmations($pdo), $saved);
+                if (!isset($saved[$key])) {
+                    $error = 'This testimonial was changed or removed. Please look at the list again.';
+                } elseif ($action === 'confirm_testimonial' && mb_strlen($note) < 10) {
+                    $error = 'Please write how you know this is a real customer, in at least 10 letters. The testimonial stays hidden.';
+                } else {
+                    unset($confirmations[$key]);
+                    if ($action === 'confirm_testimonial') {
+                        $confirmations[$key] = ['note' => mb_substr($note, 0, 500), 'admin_id' => $adminId, 'at' => date('Y-m-d H:i')];
+                    }
+                    upsertSystemSetting($pdo, TESTIMONIAL_CONFIRMATIONS, json_encode((object)$confirmations, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'json', $adminId);
+                    $who = testimonialFields($saved[$key])['name'];
+                    logAdminActivity(
+                        $pdo,
+                        $adminId,
+                        $action === 'confirm_testimonial' ? 'CONFIRM_TESTIMONIAL' : 'HIDE_TESTIMONIAL',
+                        'system_settings',
+                        null,
+                        'Testimonial by ' . $who . ($action === 'confirm_testimonial' ? ': ' . mb_substr($note, 0, 500) : '')
+                    );
+                    $flash = 'Testimonial by ' . $who . ($action === 'confirm_testimonial' ? ' is now on the homepage.' : ' is hidden.');
+                }
+            }
+
             if ($action === 'save_global_settings') {
                 $systemName = trim((string)($_POST['system_name'] ?? 'Krishna Review System'));
                 $supportMobile = trim((string)($_POST['support_mobile'] ?? ''));
@@ -1044,6 +1074,7 @@ final class SuperAdminController
                 upsertSystemSetting($pdo, 'system_name', $systemName !== '' ? $systemName : 'Krishna Review System', 'string', $adminId);
                 upsertSystemSetting($pdo, 'support_mobile', $supportMobile, 'string', $adminId);
                 upsertSystemSetting($pdo, 'helpline_number', $helplineNumber, 'string', $adminId);
+                upsertSystemSetting($pdo, 'public_whatsapp_number', trim((string)($_POST['public_whatsapp_number'] ?? '')), 'string', $adminId);
                 if ($masterApiKey !== '') {
                     upsertSystemSetting($pdo, 'master_api_key', $masterApiKey, 'string', $adminId);
                 }
@@ -1086,6 +1117,13 @@ final class SuperAdminController
                 $metaPixelValid = $metaPixel === '' || preg_match('/^[0-9]{5,20}$/', $metaPixel) === 1;
                 if ($metaPixelValid) {
                     upsertSystemSetting($pdo, 'meta_pixel_id', $metaPixel, 'string', $adminId);
+                }
+                // Never shown again, so a blank box means "keep the saved one".
+                foreach (['ga4_api_secret', 'meta_capi_token'] as $secretKey) {
+                    $secret = trim((string)($_POST[$secretKey] ?? ''));
+                    if ($secret !== '') {
+                        upsertSystemSetting($pdo, $secretKey, $secret, 'string', $adminId);
+                    }
                 }
                 $gsc = trim((string)($_POST['google_site_verification'] ?? ''));
                 if ($gsc === '' || preg_match('/^[A-Za-z0-9_\-]{10,100}$/', $gsc)) {
@@ -1173,7 +1211,7 @@ final class SuperAdminController
                 upsertSystemSetting($pdo, 'landing_testimonials',        json_encode($clean, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'json', $adminId);
 
                 logAdminActivity($pdo, $adminId, 'UPDATE_LANDING_CMS', 'system_settings', null, 'Updated public landing page CMS');
-                $flash = 'Landing page content saved.';
+                $flash = 'Landing page content saved. New or changed testimonials stay hidden until you confirm them below.';
             }
 
             if ($action === 'save_whatsapp_settings') {
@@ -1255,6 +1293,7 @@ final class SuperAdminController
         $systemName = getSystemSetting($pdo, 'system_name', APP_NAME);
         $supportMobile = getSystemSetting($pdo, 'support_mobile', '');
         $helplineNumber = getSystemSetting($pdo, 'helpline_number', $supportMobile);
+        $publicWhatsappNumber = getSystemSetting($pdo, 'public_whatsapp_number', '');
         $masterApiKey = getSystemSetting($pdo, 'master_api_key', BootstrapEnv::envString('GAPI_API_KEY', ''));
         $pricePerReview = max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
         $signupBonusAmount = max(0, (int)getSystemSetting($pdo, 'signup_bonus_amount', '0'));
@@ -1268,6 +1307,8 @@ final class SuperAdminController
         $legalJurisdiction = (string)getSystemSetting($pdo, 'legal_jurisdiction', 'Gujarat, India');
         $ga4MeasurementId = (string)getSystemSetting($pdo, 'ga4_measurement_id', '');
         $metaPixelId = (string)getSystemSetting($pdo, 'meta_pixel_id', '');
+        $ga4SecretSet = getSystemSetting($pdo, 'ga4_api_secret', '') !== '';
+        $metaTokenSet = getSystemSetting($pdo, 'meta_capi_token', '') !== '';
         $googleSiteVerification = (string)getSystemSetting($pdo, 'google_site_verification', '');
         $seoSocialImage = (string)getSystemSetting($pdo, 'seo_social_image', '');
         $defaultStandeeTemplateId = (int)getSystemSetting($pdo, 'default_welcome_standee_template_id', '0');
@@ -1324,6 +1365,7 @@ final class SuperAdminController
         $landingTestimonials = json_decode($landingTestimonialsRaw, true);
         if (!is_array($landingTestimonials)) { $landingTestimonials = []; }
         $landingClaims = $this->homepageClaims($pdo, $landingTestimonials);
+        $testimonialConfirmations = testimonialConfirmations($pdo);
 
         require __DIR__ . '/../views/admin/global_settings.php';
     }

@@ -64,8 +64,11 @@
   <p id="lbl" style="text-align:center;color:#475569">Tap a star to continue</p>
 
   <!-- One panel for every rating. Google forbids steering unhappy customers
-       away from a public review, so nothing here may depend on the stars. -->
+       away from a public review, so nothing here may depend on the stars.
+       #googlePart is hidden from everyone alike when the business has no
+       credits or no valid plan. -->
   <div id="reviewBox" class="box">
+    <div id="googlePart">
     <h3 id="writeTitle" style="margin:0;color:#0b1f4d">Write your review in your own words</h3>
     <ul class="ask" id="askList">
       <li>What did you buy, or what did you come for?</li>
@@ -79,10 +82,12 @@
     </div>
     <button class="btn btn-google" type="button" id="postBtn">Post on Google</button>
     <p class="hint">What you write is copied for you. On Google, choose your stars and paste it.</p>
+    </div>
+    <p id="googleClosed" class="hint" hidden>Posting on Google from this page is not available right now. You can send a private message to the business instead.</p>
 
     <details id="privateBox" class="private">
-      <summary>Also send a private message to the business (optional)</summary>
-      <p class="hint">Only the business sees this. You can still post on Google.</p>
+      <summary id="privateTitle">Also send a private message to the business (optional)</summary>
+      <p class="hint">Only the business sees this.<span id="alsoGoogle"> You can still post on Google.</span></p>
       <label for="fbText">Your message</label><textarea id="fbText" name="fbText" maxlength="2000"></textarea>
       <label for="fbName">Name (optional)</label><input id="fbName" name="fbName" type="text" maxlength="120" autocomplete="name">
       <label for="fbMobile">Mobile (optional)</label><input id="fbMobile" name="fbMobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="18" pattern="[0-9+\- ]{10,18}">
@@ -133,6 +138,11 @@ function refreshEditor(){
   reviewText.style.height='auto';reviewText.style.height=(reviewText.scrollHeight+4)+'px';
 }
 
+function closeGoogle(){
+  q('#googlePart').hidden=true;q('#alsoGoogle').hidden=true;q('#googleClosed').hidden=false;
+  q('#privateTitle').textContent='Send a private message to the business';q('#privateBox').open=true;
+}
+
 // The same for 1 star as for 5. The stars can be changed at any time.
 qa('.star').forEach(btn=>btn.addEventListener('click',async()=>{
   const r=Number(btn.dataset.rating);
@@ -140,7 +150,8 @@ qa('.star').forEach(btn=>btn.addEventListener('click',async()=>{
   try{
     const res=await post({action:'rate',session_uuid:sessionUuid,rating:r});
     if(!res.ok){showErr(res.message||'Something went wrong. Please try again.');return;}
-    if(!rated){rated=true;box.classList.add('show');refreshEditor();}
+    // Decided once per visit, so changing the stars never changes the page.
+    if(!rated){rated=true;if(res.google===false)closeGoogle();box.classList.add('show');refreshEditor();}
   }catch(e){showErr(e.message);}
 }));
 
@@ -195,7 +206,7 @@ q('#submitFeedbackBtn').addEventListener('click',async()=>{
     if(!r.ok){showErr(r.message||'Could not send the message.');return;}
     showOk(r.message);
     // One message per visit. The Google button above stays where it is.
-    q('#privateBox').hidden=true;
+    q('#privateBox').hidden=true;q('#googleClosed').hidden=true;
   }catch(e){showErr(e.message);}finally{b.disabled=false;}
 });
 // Coming back from Google: make the page usable again.

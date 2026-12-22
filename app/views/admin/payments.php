@@ -49,12 +49,13 @@ $walletUrl = static fn(mixed $clientId): string => APP_URL . '/admin_wallet.php?
 </div>
 
 <div class="card">
-  <h3 style="margin:0 0 10px;color:var(--peacock)">All payments (<?= $total ?>)</h3>
+  <h3 style="margin:0 0 6px;color:var(--peacock)">All payments (<?= $total ?>)</h3>
+  <p style="color:#475569;margin:0 0 10px">&ldquo;Reported to&rdquo; is filled only for customers who accepted cookies.</p>
   <div style="overflow:auto">
     <table>
-      <thead><tr><th>Date</th><th>Business</th><th>Pack</th><th>Amount</th><th>Credits added</th><th>Status</th><th>Razorpay payment / order</th><th>Ad source</th></tr></thead>
+      <thead><tr><th>Date</th><th>Business</th><th>Pack</th><th>Amount</th><th>Credits added</th><th>Status</th><th>Razorpay payment / order</th><th>Ad source</th><th>Reported to</th></tr></thead>
       <tbody>
-        <?php if ($payments === []): ?><tr><td colspan="8">No payments yet.</td></tr><?php endif; ?>
+        <?php if ($payments === []): ?><tr><td colspan="9">No payments yet.</td></tr><?php endif; ?>
         <?php foreach ($payments as $row): ?>
           <tr>
             <td><?= htmlspecialchars((string)($row['paid_at'] ?? $row['created_at'])) ?></td>
@@ -68,6 +69,13 @@ $walletUrl = static fn(mixed $clientId): string => APP_URL . '/admin_wallet.php?
             </td>
             <td><small><?= htmlspecialchars((string)($row['gateway_payment_id'] ?? '—')) ?><br><?= htmlspecialchars((string)$row['gateway_order_id']) ?></small></td>
             <td><?php $adSource = AttributionService::clean($row); require __DIR__ . '/partials/ad_source.php'; ?></td>
+            <td><small>
+              <?php $event = $purchaseEvents[(string)$row['gateway_order_id']] ?? null; ?>
+              <?php foreach ($event === null ? [] : ['Google Analytics' => $event['ga_status'], 'Meta' => $event['meta_status']] as $service => $state): ?>
+                <?php if ($state !== 'off'): ?><?= $service ?>: <?= $state === 'pending' ? 'waiting' : htmlspecialchars((string)$state) ?><br><?php endif; ?>
+              <?php endforeach; ?>
+              <?php if ($event === null): ?>&mdash;<?php elseif (!empty($event['last_error'])): ?><?= htmlspecialchars((string)$event['last_error']) ?><?php endif; ?>
+            </small></td>
           </tr>
         <?php endforeach; ?>
       </tbody>

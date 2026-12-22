@@ -24,8 +24,14 @@ require_once __DIR__ . '/../services/Logger.php';
  */
 final class PublicReviewController
 {
-    /** Said to every customer alike when the business cannot be served. */
-    private const PAUSED_MESSAGE = 'This business has paused review collection. Thank you for visiting!';
+    /** Names the visitor's browser, so a repeat press is not charged again. */
+    private const VISITOR_COOKIE = 'krs_visitor';
+
+    /**
+     * Google keeps one review per person and business. A visitor who presses
+     * "Post on Google" again within these days is editing that same review.
+     */
+    private const SAME_REVIEW_DAYS = 30;
 
     /** The spelling check is free, so one business cannot use it without end. */
     private const MAX_SPELLING_CHECKS_PER_HOUR = 60;
@@ -73,27 +79,8 @@ final class PublicReviewController
             exit('This review link is invalid or inactive.');
         }
 
-        // The paywall. Two very different causes, and they used to share
-        // one message: a business that has registered but never recharged
-        // was told its validity "has expired", which is simply untrue and
-        // sends the owner hunting for a renewal that was never there.
-        // The customer standing at the counter is also told plainly that
-        // nothing is wrong with their phone.
-        $validity = clientValidityStatus($pdo, (int)$row['client_id']);
-        if (!$validity['is_active']) {
-            http_response_code(403);
-            header('Content-Type: text/plain; charset=utf-8');
-            exit(pausedReviewLinkMessage($validity, (string)($row['business_name'] ?? '')));
-        }
-
-        // Checked before any star is shown. Refusing only after the rating
-        // would treat customers differently depending on what they chose.
-        if (!$this->walletCoversOneVisit($pdo, (int)$row['client_id'])) {
-            http_response_code(403);
-            header('Content-Type: text/plain; charset=utf-8');
-            exit(self::PAUSED_MESSAGE);
-        }
-
+        // An empty wallet or an expired plan never closes this page. The rating
+        // answer says whether "Post on Google" is on offer; see googleIsOpen().
         $businessName = $row['business_name'];
         $googleReviewUrl = $this->googleReviewUrl((string)$row['google_place_id']);
         $sessionUuid = $this->createUuidV4();
@@ -115,6 +102,7 @@ final class PublicReviewController
             ':ua' => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 1000),
             ':d' => $this->detectDeviceType($_SERVER['HTTP_USER_AGENT'] ?? ''),
         ]);
+        $this->rememberVisitor($pdo, (int)$pdo->lastInsertId());
 
         $csrfToken = csrfGenerateToken();
         require __DIR__ . '/../views/public/review.php';
@@ -141,18 +129,10 @@ final class PublicReviewController
             return;
         }
 
-        // Re-checked here as well as on page load: a page left open must not
-        // spend the wallet after the plan or the credits have run out. The
-        // answer is the same for every rating.
-        if (!$this->canServeVisit($pdo, $session)) {
-            echo json_encode(['ok' => false, 'code' => 'paused', 'message' => self::PAUSED_MESSAGE]);
-            return;
-        }
-
         $pdo->prepare('UPDATE review_sessions SET customer_rating = :r, rating_submitted_at = NOW() WHERE id = :id')
             ->execute([':r' => $rating, ':id' => (int)$session['id']]);
 
-        echo json_encode(['ok' => true]);
+        echo json_encode(['ok' => true, 'google' => $this->googleIsOpen($pdo, (int)$session['client_id'])]);
     }
 
     /**
@@ -259,8 +239,9 @@ final class PublicReviewController
     /**
      * The customer tapped "Post on Google".
      *
-     * REVENUE-CRITICAL. This is where a visit is charged: once per visit,
-     * the same price whatever the rating, decided entirely on the server.
+     * REVENUE-CRITICAL. This is where a visit is charged: once per visitor
+     * and review, the same price whatever the rating, decided entirely on
+     * the server.
      * The customer is never held up here. If the charge cannot be made they
      * still go to Google, and the reason is logged.
      */
@@ -322,9 +303,9 @@ final class PublicReviewController
     }
 
     /**
-     * Charge one visit. Idempotent per session: the ledger records which
-     * session a debit belongs to and the row lock serialises a double tap,
-     * so a retry cannot charge twice. Never throws.
+     * Charge one visit. Idempotent per session and per visitor: the ledger
+     * records which session a debit belongs to and the lock serialises a
+     * double tap, so neither a retry nor a reload charges twice. Never throws.
      *
      * @param array<string,mixed> $session
      * @return bool true when this visit is paid for
@@ -335,8 +316,11 @@ final class PublicReviewController
         $clientId = (int)$session['client_id'];
         try {
             $pdo->beginTransaction();
-            $pdo->prepare('SELECT id FROM review_sessions WHERE id = :id FOR UPDATE')->execute([':id' => $sessionId]);
-            if ($this->sessionAlreadyBilled($pdo, $sessionId)) {
+            // The business, not the visit: a repeat press after a reload is a
+            // different visit. Must stay the first query, so the checks below
+            // see a debit that another tap has just committed.
+            $pdo->prepare('SELECT id FROM clients WHERE id = :id FOR UPDATE')->execute([':id' => $clientId]);
+            if ($this->sessionAlreadyBilled($pdo, $sessionId) || $this->visitorAlreadyBilled($pdo, $sessionId)) {
                 $pdo->commit();
                 return true;
             }
@@ -405,16 +389,15 @@ final class PublicReviewController
     }
 
     /**
-     * Whether this visit may go on. A visit that is already paid for always
-     * may, even when it used the last credit.
+     * Whether "Post on Google" is on offer for this business right now.
      *
-     * @param array<string,mixed> $session
+     * The answer depends on the plan and the credits only, never on the
+     * rating or the visitor: when it is closed, it is closed for everyone.
+     * The private message stays open either way.
      */
-    private function canServeVisit(PDO $pdo, array $session): bool
+    private function googleIsOpen(PDO $pdo, int $clientId): bool
     {
-        return $this->sessionAlreadyBilled($pdo, (int)$session['id'])
-            || (clientHasActiveSubscription($pdo, (int)$session['client_id'])
-                && $this->walletCoversOneVisit($pdo, (int)$session['client_id']));
+        return clientHasActiveSubscription($pdo, $clientId) && $this->walletCoversOneVisit($pdo, $clientId);
     }
 
     private function walletCoversOneVisit(PDO $pdo, int $clientId): bool
@@ -432,6 +415,56 @@ final class PublicReviewController
         ");
         $stmt->execute([':sid' => $sessionId]);
         return (bool)$stmt->fetchColumn();
+    }
+
+    /** Did this visitor's earlier press on the same business already pay? */
+    private function visitorAlreadyBilled(PDO $pdo, int $sessionId): bool
+    {
+        try {
+            $stmt = $pdo->prepare("
+                SELECT 1
+                FROM review_sessions this_visit
+                INNER JOIN review_sessions visit
+                    ON visit.client_id = this_visit.client_id AND visit.visitor_key = this_visit.visitor_key
+                INNER JOIN wallet_transactions w
+                    ON w.related_review_session_id = visit.id AND w.txn_type = 'debit'
+                WHERE this_visit.id = :sid
+                  AND w.created_at >= NOW() - INTERVAL " . self::SAME_REVIEW_DAYS . " DAY
+                LIMIT 1
+            ");
+            $stmt->execute([':sid' => $sessionId]);
+            return (bool)$stmt->fetchColumn();
+        } catch (Throwable) {
+            // visitor_key arrives with the 2026_12_25 migration.
+            return false;
+        }
+    }
+
+    /**
+     * Give the browser a random name and note it on this visit. It holds
+     * nothing about the person and is used only to avoid a second charge.
+     */
+    private function rememberVisitor(PDO $pdo, int $sessionId): void
+    {
+        $key = (string)($_COOKIE[self::VISITOR_COOKIE] ?? '');
+        if (preg_match('/^[a-f0-9]{32}$/', $key) !== 1) {
+            $key = bin2hex(random_bytes(16));
+        }
+        if (!headers_sent()) {
+            setcookie(self::VISITOR_COOKIE, $key, [
+                'expires' => time() + self::SAME_REVIEW_DAYS * 86400,
+                'path' => '/',
+                'secure' => str_starts_with(APP_URL, 'https://'),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+        try {
+            $pdo->prepare('UPDATE review_sessions SET visitor_key = :k WHERE id = :id')
+                ->execute([':k' => $key, ':id' => $sessionId]);
+        } catch (Throwable) {
+            // Same migration as above. Until it has run, each visit is charged.
+        }
     }
 
     private function googleReviewUrl(string $placeId): string

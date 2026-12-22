@@ -61,7 +61,12 @@ The system now runs on a pure wallet/credit model — there is no quota.
   in `wallet_transactions` (source `signup_bonus`).
 - Every visit where the customer taps "Post on Google" deducts
   `price_per_review` credits, once per visit and the same for every star
-  rating, and writes a `review_deduction` ledger entry.
+  rating, and writes a `review_deduction` ledger entry. The same browser
+  pressing again within 30 days is not charged (`krs_visitor` cookie,
+  `review_sessions.visitor_key`).
+- With an empty wallet or an expired plan the review page stays open.
+  "Post on Google" is hidden for every rating alike and the private
+  message keeps working.
 - Admin top-ups & deductions write `admin_topup` / `admin_deduct` entries
   with the responsible admin id captured.
 - All movements are visible to the client at `/client_wallet.php` and to
@@ -179,10 +184,18 @@ drops its own tables.
 - `public/robots.txt` + `public/sitemap.php` (submit the sitemap URL in
   Google Search Console).
 
+## Purchase reporting
+
+Purchases are reported by the server, never by the browser: after Razorpay
+confirms the payment, once per order, and only for customers who accepted
+cookies (`PurchaseEventService`, cron job `purchase_events`). Admin →
+Global Settings needs `ga4_api_secret` for Google Analytics and
+`meta_capi_token` for Meta. Without them nothing is sent.
+
 ## Pricing model (paid platform)
 
 The platform is paid from day one. A new business registers, recharges
-their wallet, and one credit is consumed per review delivered. There is
+their wallet, and credits are used when customers tap "Post on Google". There is
 no free tier and no location-based free offer — the Devbhumi Dwarka
 offer and its `special_district_*` settings were removed in
 `2026_11_18_platform_is_paid_remove_free_offers.sql`.
@@ -196,7 +209,7 @@ Admin → Global Settings and both **0 by default**:
 
 | Setting | Default | Effect |
 |---|---|---|
-| `signup_subscription_trial_days` | `0` | Free platform days on registration. 0 = must recharge before the QR works. |
+| `signup_subscription_trial_days` | `0` | Free platform days on registration. 0 = must recharge before "Post on Google" is offered. |
 | `signup_bonus_amount` | `0` | Wallet credits auto-granted on registration. |
 
 The landing page reads both. With the defaults it advertises no free

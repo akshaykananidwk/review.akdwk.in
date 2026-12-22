@@ -115,7 +115,7 @@ if ($pdo === null) {
 }
 
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-foreach (['review_sessions', 'wallet_transactions', 'internal_feedback', 'notification_queue', 'rate_limit_buckets', 'system_settings', 'clients', 'cron_jobs', 'payment_plans'] as $table) {
+foreach (['review_sessions', 'wallet_transactions', 'internal_feedback', 'purchase_events', 'notification_queue', 'rate_limit_buckets', 'system_settings', 'clients', 'cron_jobs', 'payment_plans'] as $table) {
     $pdo->exec("DROP TABLE IF EXISTS {$table}");
 }
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
@@ -175,8 +175,11 @@ $answers = [];
 for ($rating = 1; $rating <= 5; $rating++) {
     $answers[] = json_encode($call('handleRatingAjax', ['session_uuid' => $visit(2), 'rating' => $rating]));
 }
-TestRunner::same('an empty wallet pauses the page for every rating alike', 1, count(array_unique($answers)));
-TestRunner::ok('and says so', str_contains($answers[0], '"code":"paused"'), $answers[0]);
+TestRunner::same('an empty wallet hides the Google button for every rating alike', ['{"ok":true,"google":false}'], array_unique($answers));
+$uuid = $visit(2);
+$call('handleRatingAjax', ['session_uuid' => $uuid, 'rating' => 5]);
+$sent = $call('submitFeedbackAjax', ['session_uuid' => $uuid, 'feedback_text' => 'Good tea']);
+TestRunner::ok('the private message still works, free', ($sent['ok'] ?? false) === true && $balance(2) === 1);
 
 // The plan lapses between choosing the stars and tapping the button.
 $uuid = $visit(1);
@@ -184,6 +187,76 @@ $call('handleRatingAjax', ['session_uuid' => $uuid, 'rating' => 2]);
 $pdo->exec('UPDATE clients SET subscription_valid_until = CURDATE() - INTERVAL 1 DAY WHERE id = 1');
 $late = $call('postOnGoogleAjax', ['session_uuid' => $uuid]);
 TestRunner::ok('a lapsed plan is not charged, and the customer still gets to Google', $late['ok'] === true && $late['billed'] === false && $balance(1) === 8);
+
+$answers = [];
+for ($rating = 1; $rating <= 5; $rating++) {
+    $answers[] = json_encode($call('handleRatingAjax', ['session_uuid' => $visit(1), 'rating' => $rating]));
+}
+TestRunner::same('an expired plan hides it for every rating alike', ['{"ok":true,"google":false}'], array_unique($answers));
+
+// ---------------------------------------------------------------------
+// The same visitor pressing again
+// ---------------------------------------------------------------------
+require_once TestRunner::path('app/services/GitHubUpdateService.php');
+$split = new ReflectionMethod('GitHubUpdateService', 'splitSqlStatements');
+$split->setAccessible(true);
+$updater = (new ReflectionClass('GitHubUpdateService'))->newInstanceWithoutConstructor();
+$migrate = static function (string $file) use ($pdo, $split, $updater): void {
+    foreach ([1, 2] as $run) {
+        foreach ($split->invoke($updater, TestRunner::source('database/migrations/' . $file)) as $statement) {
+            $pdo->exec($statement);
+        }
+    }
+};
+$migrate('2026_12_25_visitor_key_and_purchase_events.sql');
+$pdo->exec('UPDATE clients SET wallet_balance = 100, subscription_valid_until = CURDATE() + INTERVAL 5 DAY');
+$press = static function (int $client, string $visitor) use ($pdo, $visit, $call, $balance): int {
+    $before = $balance($client);
+    $uuid = $visit($client);
+    $pdo->prepare('UPDATE review_sessions SET visitor_key = ? WHERE session_uuid = ?')->execute([$visitor !== '' ? str_repeat($visitor, 32) : null, $uuid]);
+    $call('handleRatingAjax', ['session_uuid' => $uuid, 'rating' => 4]);
+    $call('postOnGoogleAjax', ['session_uuid' => $uuid]);
+    return $before - $balance($client);
+};
+TestRunner::same('the first press is charged', 2, $press(1, 'a'));
+TestRunner::same('the same visitor on a reloaded page is not', 0, $press(1, 'a'));
+TestRunner::same('another visitor is', 2, $press(1, 'b'));
+TestRunner::same('the same visitor at another business is', 2, $press(2, 'a'));
+TestRunner::same('visitors without a number are never mistaken for each other', [2, 2], [$press(1, ''), $press(1, '')]);
+$pdo->exec('UPDATE wallet_transactions SET created_at = NOW() - INTERVAL 31 DAY');
+TestRunner::same('after 30 days it is a new review', 2, $press(1, 'a'));
+
+// Six open tabs of one visitor, pressed at the same moment.
+$commands = '';
+for ($tab = 1; $tab <= 6; $tab++) {
+    $uuid = $visit(1);
+    $pdo->prepare('UPDATE review_sessions SET visitor_key = ?, customer_rating = 5 WHERE session_uuid = ?')->execute([str_repeat('c', 32), $uuid]);
+    $code = '$_POST = ["session_uuid" => "' . $uuid . '"]; require ' . var_export(TestRunner::path('app/controllers/PublicReviewController.php'), true)
+        . '; (new PublicReviewController())->postOnGoogleAjax();';
+    $commands .= escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' >/dev/null 2>&1 & ';
+}
+$before = $balance(1);
+shell_exec($commands . 'wait');
+TestRunner::same('and every one of them went to Google', 6, (int)$pdo->query("SELECT COUNT(*) FROM review_sessions WHERE visitor_key = '" . str_repeat('c', 32) . "' AND redirected_to_google = 1")->fetchColumn());
+TestRunner::same('for one charge', 2, $before - $balance(1));
+
+// ---------------------------------------------------------------------
+// Testimonials: hidden until each is confirmed in writing
+// ---------------------------------------------------------------------
+$rohan = ['name' => 'Rohan', 'business' => 'Zone', 'quote' => 'Easy to use.', 'rating' => 5];
+$save = static function (string $key, mixed $value) use ($pdo): void {
+    $pdo->prepare('REPLACE INTO system_settings (setting_key, setting_value) VALUES (?, ?)')->execute([$key, json_encode($value)]);
+};
+$save('landing_testimonials', [$rohan, ['name' => 'Amit', 'quote' => 'Very fast.', 'rating' => 5]]);
+TestRunner::same('saved testimonials are hidden', [], publicTestimonials($pdo));
+$save(TESTIMONIAL_CONFIRMATIONS, [testimonialKey($rohan) => ['note' => 'Registered client', 'admin_id' => 1, 'at' => '2026-12-22 10:00']]);
+TestRunner::same('only the confirmed one is shown', [$rohan], publicTestimonials($pdo));
+$save('landing_testimonials', [['quote' => 'Very easy to use.'] + $rohan]);
+TestRunner::same('changing its text hides it again', [], publicTestimonials($pdo));
+$claim = ['quote' => 'We get more 5-star reviews daily.'] + $rohan;
+$save('landing_testimonials', [$claim]);
+$save(TESTIMONIAL_CONFIRMATIONS, [testimonialKey($claim) => ['note' => 'Registered client']]);
+TestRunner::same('a confirmed one with a forbidden promise stays hidden', [], publicTestimonials($pdo));
 
 // ---------------------------------------------------------------------
 // The clean-up migration
@@ -194,18 +267,12 @@ $pdo->exec("CREATE TABLE payment_plans (id INT PRIMARY KEY, name VARCHAR(120), p
 $pdo->exec("INSERT INTO payment_plans VALUES (1, 'Starter', 499, 500, 0, 1, 1), (2, 'Unlimited', 99999, 999999999, 999999999, 1, 1), (3, 'Big', 99999, 5000, 0, 1, 1)");
 $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES ('landing_hero_headline', ?), ('landing_hero_subheadline', 'My own words.')")
     ->execute(['Get More 5-Star Google Reviews — Automatically.']);
-require_once TestRunner::path('app/services/GitHubUpdateService.php');
-$split = new ReflectionMethod('GitHubUpdateService', 'splitSqlStatements');
-$split->setAccessible(true);
-$updater = (new ReflectionClass('GitHubUpdateService'))->newInstanceWithoutConstructor();
-$statements = $split->invoke($updater, TestRunner::source('database/migrations/2026_12_24_google_review_policy.sql'));
-foreach ([1, 2] as $run) {
-    foreach ($statements as $statement) {
-        $pdo->exec($statement);
-    }
-}
+$migrate('2026_12_24_google_review_policy.sql');
 TestRunner::same('only the Unlimited pack is switched off', [1 => 1, 2 => 0, 3 => 1], $pdo->query('SELECT id, is_active FROM payment_plans ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR));
 TestRunner::same('the retired job leaves the schedule', ['daily_review_summary'], $pdo->query('SELECT job_key FROM cron_jobs')->fetchAll(PDO::FETCH_COLUMN));
 $texts = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'landing_hero%'")->fetchAll(PDO::FETCH_KEY_PAIR);
 TestRunner::ok('the old headline is replaced', !reviewClaimFound($texts['landing_hero_headline']) && str_starts_with($texts['landing_hero_headline'], 'Make It Easy'));
 TestRunner::same('text the owner wrote stays', 'My own words.', $texts['landing_hero_subheadline']);
+
+// Its foreign key would stop other suites from dropping `clients`.
+$pdo->exec('DROP TABLE IF EXISTS purchase_events');

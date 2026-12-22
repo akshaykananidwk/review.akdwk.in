@@ -46,11 +46,17 @@ final class AttributionService
         $_SESSION[self::SESSION_KEY] = $source;
     }
 
+    /** Has this visitor pressed "Accept all"? */
+    public static function consentGiven(): bool
+    {
+        return ($_COOKIE[self::CONSENT_COOKIE] ?? '') === self::CONSENT_GIVEN;
+    }
+
     /** @return array<string, string> only the fields that are known */
     public static function current(): array
     {
         $source = session_status() === PHP_SESSION_ACTIVE ? self::clean($_SESSION[self::SESSION_KEY] ?? []) : [];
-        if ($source !== [] || ($_COOKIE[self::CONSENT_COOKIE] ?? '') !== self::CONSENT_GIVEN) {
+        if ($source !== [] || !self::consentGiven()) {
             return $source;
         }
         $saved = $_COOKIE[self::COOKIE] ?? '';

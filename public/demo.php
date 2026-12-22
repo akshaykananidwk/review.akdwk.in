@@ -4,8 +4,10 @@ require_once __DIR__ . '/../app/config/config.php';
 require_once __DIR__ . '/../app/config/database.php';
 require_once __DIR__ . '/../app/helpers/settings_helper.php';
 require_once __DIR__ . '/../app/services/AttributionService.php';
+require_once __DIR__ . '/../app/services/AkEarnService.php';
 
 AttributionService::remember();
+AkEarnService::rememberRef();
 
 $pdo = getPDO();
 $systemName     = getSystemSetting($pdo, 'system_name', defined('APP_NAME') ? APP_NAME : 'Krishna Review System');
@@ -150,5 +152,6 @@ function finish(text) {
 
 <?php require __DIR__ . '/../app/views/partials/ak_connect_tag.php'; ?>
 <?php require __DIR__ . '/../app/views/partials/cookie_banner.php'; ?>
+<?php require __DIR__ . '/../app/views/partials/whatsapp_button.php'; ?>
 </body>
 </html>

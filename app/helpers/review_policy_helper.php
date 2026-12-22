@@ -58,3 +58,51 @@ function withoutReviewClaims(array $entries): array
         return !reviewClaimFound($text);
     }));
 }
+
+/**
+ * A testimonial is shown only after an admin has confirmed in writing that
+ * it comes from a real customer. The confirmations live in this setting,
+ * keyed by testimonialKey(), so changing one word hides it again.
+ */
+const TESTIMONIAL_CONFIRMATIONS = 'testimonial_confirmations';
+
+/** @return array{name:string, business:string, quote:string, rating:int} */
+function testimonialFields(mixed $testimonial): array
+{
+    $text = static fn(string $key): string => is_array($testimonial) && is_scalar($testimonial[$key] ?? null)
+        ? trim((string)$testimonial[$key])
+        : '';
+    return [
+        'name' => $text('name'),
+        'business' => $text('business'),
+        'quote' => $text('quote'),
+        'rating' => max(1, min(5, (int)($text('rating') ?: 5))),
+    ];
+}
+
+function testimonialKey(mixed $testimonial): string
+{
+    return hash('sha256', implode("\n", testimonialFields($testimonial)));
+}
+
+/** @return array<string, array{note:string, admin_id:int, at:string}> */
+function testimonialConfirmations(PDO $pdo): array
+{
+    $saved = json_decode(getSystemSetting($pdo, TESTIMONIAL_CONFIRMATIONS, '{}'), true);
+    return is_array($saved) ? $saved : [];
+}
+
+/**
+ * The testimonials the homepage may show.
+ *
+ * @return list<array{name:string, business:string, quote:string, rating:int}>
+ */
+function publicTestimonials(PDO $pdo): array
+{
+    $saved = json_decode(getSystemSetting($pdo, 'landing_testimonials', '[]'), true);
+    $confirmed = testimonialConfirmations($pdo);
+    return array_map('testimonialFields', withoutReviewClaims(array_filter(
+        is_array($saved) ? $saved : [],
+        static fn(mixed $testimonial): bool => isset($confirmed[testimonialKey($testimonial)])
+    )));
+}

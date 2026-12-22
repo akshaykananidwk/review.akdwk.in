@@ -35,12 +35,20 @@ TestRunner::ok(
     strpos($forgot, '$withoutTags = true;') < strpos($forgot, 'public_head.php') && str_contains($forgot, '<meta name="referrer" content="origin">')
 );
 $calls = '';
-foreach (['app/views/client/register.php', 'app/views/client/recharge.php', 'app/views/partials/analytics_head.php'] as $file) {
+foreach (['app/views/client/register.php', 'app/views/partials/analytics_head.php'] as $file) {
     preg_match_all('/trackEvent\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/', TestRunner::source($file), $m);
     $calls .= implode("\n", $m[0]) . "\n";
 }
-TestRunner::same('all four events are sent', 4, preg_match_all("/trackEvent\('(sign_up|purchase|call_click|whatsapp_click)'/", $calls));
+TestRunner::same('the three browser events are sent', 3, preg_match_all("/trackEvent\('(sign_up|call_click|whatsapp_click)'/", $calls));
 TestRunner::ok('none of them passes a name, phone or email', !preg_match('/email|mobile|phone|contact|owner|business|link\.href/i', $calls), $calls);
+
+// ---------------------------------------------------------------------
+// The partner tag sets cookies too
+// ---------------------------------------------------------------------
+$partner = TestRunner::source('app/views/partials/ak_connect_tag.php');
+TestRunner::ok('the AK Earn tag is added by script, never printed', preg_match('/<script[^>]+src=/', $partner) === 0 && str_contains($partner, '/connector/ak-connect.js'));
+TestRunner::ok('only for a visitor who has accepted', str_contains($partner, "addEventListener('akCookiesAccepted', start)") && preg_match('/^\s*start\(\);/m', $partner) === 0);
+TestRunner::ok('the banner tells it so, and only on "Accept all"', str_contains(TestRunner::between($banner, 'if (value === ACCEPTED) {', '} else if (before === ACCEPTED)'), "new Event('akCookiesAccepted')") && substr_count($banner, 'akCookiesAccepted') === 1);
 
 // ---------------------------------------------------------------------
 // Ad source

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/settings_helper.php';
 
 function clientHasActiveSubscription(PDO $pdo, int $clientId): bool
 {
@@ -275,7 +276,7 @@ function clientValidityStatus(PDO $pdo, int $clientId): array
         // not yet recharged — so it points at the fix, not at support.
         $base['state'] = 'none';
         $base['headline'] = 'No active plan';
-        $base['detail'] = 'Recharge your wallet to activate your QR standee and start collecting reviews.';
+        $base['detail'] = 'Your customers do not see the "Post on Google" button yet. Recharge your wallet to activate it.';
         return $cache[$clientId] = $base;
     }
 
@@ -296,12 +297,13 @@ function clientValidityStatus(PDO $pdo, int $clientId): array
         $base['state'] = 'expired';
         $base['headline'] = 'Your plan expired on ' . $base['valid_until_human'];
         $base['detail'] = abs($daysLeft) === 1
-            ? 'It expired 1 day ago. Recharge to restore your QR reviews and dashboard.'
-            : 'It expired ' . abs($daysLeft) . ' days ago. Recharge to restore your QR reviews and dashboard.';
+            ? 'It expired 1 day ago.'
+            : 'It expired ' . abs($daysLeft) . ' days ago.';
+        $base['detail'] .= ' Your customers no longer see the "Post on Google" button. Recharge to bring it back.';
     } elseif ($daysLeft === 0) {
         $base['state'] = 'critical';
         $base['headline'] = 'Your plan expires today';
-        $base['detail'] = 'Recharge today to avoid any break in your QR reviews.';
+        $base['detail'] = 'Recharge today, or your customers will not see the "Post on Google" button from tomorrow.';
     } elseif ($daysLeft <= $criticalDays) {
         $base['state'] = 'critical';
         $base['headline'] = 'Your plan expires in ' . $daysLeft . ($daysLeft === 1 ? ' day' : ' days');
@@ -320,26 +322,58 @@ function clientValidityStatus(PDO $pdo, int $clientId): array
 }
 
 /**
- * The line a customer reads when they scan a QR belonging to a business
- * that cannot currently collect reviews.
- *
- * Two causes, two messages. Telling an owner who never recharged that
- * their validity "has expired" sends them looking for a renewal that
- * never existed, and tells the customer at the counter nothing useful.
- * Lives here, beside the status it reads, so the wording is testable
- * without standing up the public review page.
+ * Below this many credits an owner is warned, in the panel and by the
+ * WhatsApp reminder. 0 in the setting means five customers' worth.
  */
-function pausedReviewLinkMessage(array $status, string $businessName = ''): string
+function lowCreditThreshold(PDO $pdo): int
 {
-    $who = trim($businessName) !== '' ? trim($businessName) : 'This business';
+    $threshold = (int)getSystemSetting($pdo, 'wallet_low_balance_threshold', '0');
+    return $threshold > 0 ? $threshold : 5 * max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
+}
 
-    if (($status['state'] ?? '') === 'none') {
-        return $who . " has not activated their review link yet.\n"
-            . 'Please ask the owner to activate it from their panel.';
+/**
+ * What the client panel tells an owner about their credits.
+ *
+ * `state` is ok, low (running out), empty (fewer than one customer's worth)
+ * or unknown (the lookup failed: say nothing rather than guess).
+ *
+ * @return array{state:string, balance:int, headline:string, detail:string}
+ */
+function clientCreditStatus(PDO $pdo, int $clientId): array
+{
+    try {
+        $st = $pdo->prepare('SELECT wallet_balance FROM clients WHERE id = :id LIMIT 1');
+        $st->execute([':id' => $clientId]);
+        $balance = $st->fetchColumn();
+        $price = max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
+        $threshold = lowCreditThreshold($pdo);
+    } catch (Throwable) {
+        $balance = false;
+    }
+    if ($balance === false) {
+        return ['state' => 'unknown', 'balance' => 0, 'headline' => '', 'detail' => ''];
     }
 
-    return $who . " needs to renew their plan, so this review link is paused right now.\n"
-        . 'Please ask the owner to recharge.';
+    $balance = (int)$balance;
+    if ($balance < $price) {
+        return [
+            'state' => 'empty',
+            'balance' => $balance,
+            'headline' => 'Your credits have run out',
+            'detail' => 'Your customers no longer see the "Post on Google" button. They can still send you a private message. Recharge to bring the button back.',
+        ];
+    }
+    if ($balance < $threshold) {
+        $customers = intdiv($balance, $price);
+        return [
+            'state' => 'low',
+            'balance' => $balance,
+            'headline' => 'Only ' . $balance . ($balance === 1 ? ' credit' : ' credits') . ' left',
+            'detail' => 'Enough for ' . $customers . ' more ' . ($customers === 1 ? 'customer' : 'customers')
+                . '. After that, your customers will not see the "Post on Google" button until you recharge.',
+        ];
+    }
+    return ['state' => 'ok', 'balance' => $balance, 'headline' => '', 'detail' => ''];
 }
 
 /** Short chip text for the panel header: "12 Dec 2026 · 27 days left". */

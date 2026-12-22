@@ -5,6 +5,7 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
+require_once __DIR__ . '/../helpers/subscription_helper.php';
 
 final class DashboardController
 {
@@ -34,7 +35,6 @@ final class DashboardController
         $todayUsed = $stats['todayUsed'];
         $weekUsed = $stats['weekUsed'];
         $monthUsed = $stats['monthUsed'];
-        $walletAlert = $stats['walletAlert'];
         $pricePerReview = $stats['pricePerReview'];
 
         $perPage = 10;
@@ -84,7 +84,7 @@ final class DashboardController
         echo json_encode([
             'ok' => true,
             'walletBalance' => $stats['walletBalance'],
-            'walletAlert' => $stats['walletAlert'],
+            'creditStatus' => clientCreditStatus($pdo, $clientId),
             'todayUsed' => $stats['todayUsed'],
             'weekUsed' => $stats['weekUsed'],
             'monthUsed' => $stats['monthUsed'],
@@ -193,13 +193,9 @@ final class DashboardController
         $walletStmt->execute([':id' => $clientId]);
         $walletBalance = (int)($walletStmt->fetch()['wallet_balance'] ?? 0);
         $pricePerReview = max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
-        $walletAlert = $walletBalance < $pricePerReview
-            ? 'Your review link is paused because the wallet is empty. Please recharge.'
-            : '';
 
         return [
             'walletBalance' => $walletBalance,
-            'walletAlert' => $walletAlert,
             'pricePerReview' => $pricePerReview,
             'todayUsed' => $todayUsed,
             'weekUsed' => $weekUsed,

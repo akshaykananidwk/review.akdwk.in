@@ -136,5 +136,6 @@ loadFacilitiesByCategory();
 </script>
 <?php require __DIR__ . '/../partials/ak_connect_tag.php'; ?>
 <?php require __DIR__ . '/../partials/cookie_banner.php'; ?>
+<?php require __DIR__ . '/../partials/whatsapp_button.php'; ?>
 </body>
 </html>

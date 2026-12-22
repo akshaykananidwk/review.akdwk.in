@@ -38,8 +38,8 @@ require __DIR__ . '/partials/layout_head.php';
           : 'Your plan has expired — do not print this standee.' ?>
     </strong>
     <span style="display:block;font-size:.92rem;line-height:1.55">
-      You can still download the design, but the QR on it will not open the review page
-      for your customers until you recharge. Recharge first, then print.
+      You can still download the design, but customers who scan it will not see the
+      &ldquo;Post on Google&rdquo; button until you recharge. Recharge first, then print.
     </span>
     <a class="btn" href="<?= APP_URL ?>/client_recharge.php"
        style="display:inline-block;margin-top:12px;background:#16a34a;border-color:#16a34a">Recharge now</a>

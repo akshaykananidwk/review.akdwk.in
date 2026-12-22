@@ -14,6 +14,7 @@ AttributionService::remember();
 // cost us the page.
 require_once __DIR__ . '/../app/services/AkEarnService.php';
 AkEarnService::countVisit($pdo);
+AkEarnService::rememberRef();
 
 // ---------------------------------------------------------------------------
 // CMS values (with safe fallbacks).
@@ -29,9 +30,7 @@ $heroSubheadline = homepageText($pdo, 'landing_hero_subheadline', 'Put a QR stan
 $heroVideoUrl    = trim(getSystemSetting($pdo, 'landing_hero_video_url', ''));
 $demoToken       = trim(getSystemSetting($pdo, 'landing_demo_qr_token', ''));
 $showPricing     = (int)getSystemSetting($pdo, 'landing_show_pricing', '1') === 1;
-$testimonialsRaw = getSystemSetting($pdo, 'landing_testimonials', '[]');
-$testimonials    = json_decode($testimonialsRaw, true);
-$testimonials = is_array($testimonials) ? withoutReviewClaims($testimonials) : [];
+$testimonials    = publicTestimonials($pdo);
 
 $howItWorksRaw = getSystemSetting($pdo, 'homepage_how_it_works', '[]');
 $howItWorks = json_decode($howItWorksRaw, true);
@@ -569,11 +568,8 @@ $jsonLd = [
     <h2 class="section-title">Loved by local owners</h2>
     <div class="testimonials-grid">
       <?php foreach ($testimonials as $t):
-        $name   = (string)($t['name'] ?? '');
-        $biz    = (string)($t['business'] ?? '');
-        $quote  = (string)($t['quote'] ?? '');
-        $rating = max(1, min(5, (int)($t['rating'] ?? 5)));
-        $initial = strtoupper(substr(trim($name) !== '' ? $name : ($biz !== '' ? $biz : 'C'), 0, 1));
+        ['name' => $name, 'business' => $biz, 'quote' => $quote, 'rating' => $rating] = $t;
+        $initial = mb_strtoupper(mb_substr($name !== '' ? $name : ($biz !== '' ? $biz : 'C'), 0, 1));
       ?>
         <div class="quote-card">
           <div class="stars" role="img" aria-label="<?= (int)$rating ?> out of 5 stars"><span aria-hidden="true"><?= str_repeat('★', $rating) ?><?= str_repeat('☆', 5 - $rating) ?></span></div>
@@ -663,6 +659,7 @@ $jsonLd = [
 </footer>
 
 <?php require __DIR__ . '/../app/views/partials/cookie_banner.php'; ?>
+<?php require __DIR__ . '/../app/views/partials/whatsapp_button.php'; ?>
 <?php require __DIR__ . '/../app/views/partials/ak_connect_tag.php'; ?>
 </body>
 </html>

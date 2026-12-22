@@ -14,12 +14,6 @@ require __DIR__ . '/partials/layout_head.php';
   .pill{display:inline-block;padding:7px 12px;border-radius:999px;font-weight:700;background:#dcfce7;color:#166534}
 </style>
 
-<?php if ($walletAlert !== ''): ?>
-  <div class="alert" id="walletAlert"><?= htmlspecialchars($walletAlert) ?></div>
-<?php else: ?>
-  <div class="alert" id="walletAlert" style="display:none"></div>
-<?php endif; ?>
-
 <?php if ($newFeedbackCount > 0): ?>
   <div class="alert">
     <?= (int)$newFeedbackCount ?> new private feedback message<?= $newFeedbackCount === 1 ? '' : 's' ?> from customers.
@@ -159,16 +153,18 @@ async function refreshDashboardStats(){
     document.getElementById('todayUsedCount').textContent = data.todayUsed;
     document.getElementById('weekUsedCount').textContent = data.weekUsed;
     document.getElementById('monthUsedCount').textContent = data.monthUsed;
-    const walletAlert = document.getElementById('walletAlert');
-    if (walletAlert) {
-      if (data.walletAlert) {
-        walletAlert.style.display = 'block';
-        walletAlert.textContent = data.walletAlert;
-      } else {
-        walletAlert.style.display = 'none';
-      }
-    }
+    showCreditNotice(data.creditStatus);
   }catch(e){ /* silent */ }
+}
+// The notice itself is drawn by the panel layout, on every page.
+function showCreditNotice(credits){
+  const notice = document.getElementById('creditNotice');
+  if (!notice || !credits) return;
+  notice.hidden = credits.state !== 'low' && credits.state !== 'empty';
+  notice.classList.toggle('notice-expired', credits.state === 'empty');
+  notice.classList.toggle('notice-warning', credits.state === 'low');
+  notice.querySelector('strong').textContent = credits.headline;
+  notice.querySelector('span').textContent = credits.detail;
 }
 setInterval(refreshDashboardStats, 5000);
 </script>

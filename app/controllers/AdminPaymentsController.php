@@ -8,6 +8,7 @@ require_once __DIR__ . '/../helpers/audit_helper.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
 require_once __DIR__ . '/../services/PaymentAuditService.php';
 require_once __DIR__ . '/../services/AttributionService.php';
+require_once __DIR__ . '/../services/PurchaseEventService.php';
 
 /** Every online payment, and the ones whose credits never arrived. */
 final class AdminPaymentsController
@@ -52,6 +53,10 @@ final class AdminPaymentsController
             ORDER BY pt.id DESC
             LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE)
         )->fetchAll(PDO::FETCH_ASSOC);
+
+        $purchaseEvents = (new PurchaseEventService($pdo))->forOrders(
+            array_values(array_filter(array_map('strval', array_column($payments, 'gateway_order_id'))))
+        );
 
         require __DIR__ . '/../views/admin/payments.php';
     }

@@ -10,6 +10,7 @@ require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../helpers/subscription_helper.php';
 require_once __DIR__ . '/../services/WalletService.php';
 require_once __DIR__ . '/../services/AttributionService.php';
+require_once __DIR__ . '/../services/PurchaseEventService.php';
 require_once __DIR__ . '/../services/Logger.php';
 require_once __DIR__ . '/../services/RazorpayService.php';
 require_once __DIR__ . '/../services/WhatsAppService.php';
@@ -155,6 +156,13 @@ final class PaymentController
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         ]);
         (new AttributionService($pdo))->saveForPayment((int)$pdo->lastInsertId(), $clientId);
+        (new PurchaseEventService($pdo))->remember(
+            $orderId,
+            $clientId,
+            'recharge-' . (int)$plan['id'],
+            (string)$plan['name'],
+            (int)$plan['price_inr']
+        );
 
         // AK Earn: order created (not yet paid). Local queue write only.
         try {
@@ -228,6 +236,7 @@ final class PaymentController
             return;
         }
 
+        (new PurchaseEventService($pdo))->dropIfConsentWithdrawn($orderId);
         $result = $this->creditPaymentIfPaid($pdo, $orderId, $paymentId, $signature, $clientId, 'browser_callback');
 
         if (!$result['ok']) {
@@ -500,6 +509,8 @@ final class PaymentController
             ];
         }
 
+        (new PurchaseEventService($pdo))->paid($orderId);
+
         // Best-effort WhatsApp invoice (only on the FRESH credit, not duplicates).
         $this->sendInvoiceWhatsApp($pdo, $clientId, $paymentId, $amountInr, $credits, $bonus, $newBalance, $validUntil, $validityDays);
 
@@ -556,6 +567,8 @@ final class PaymentController
         } catch (Throwable) {
             // The log entry above is still there.
         }
+        // Razorpay did take the money, so for Google and Meta it is a purchase.
+        (new PurchaseEventService($pdo))->paid($orderId);
         return [
             'ok' => false,
             'payment_received' => true,

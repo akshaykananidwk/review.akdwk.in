@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/settings_helper.php';
+require_once __DIR__ . '/../helpers/subscription_helper.php';
 require_once __DIR__ . '/../helpers/notification_queue_helper.php';
 
 /**
@@ -14,10 +15,7 @@ final class WalletLowBalanceJob
 {
     public function run(PDO $pdo, CronLogger $log): string
     {
-        $threshold = (int)getSystemSetting($pdo, 'wallet_low_balance_threshold', '0');
-        if ($threshold <= 0) {
-            $threshold = 5 * max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
-        }
+        $threshold = lowCreditThreshold($pdo);
 
         $systemName = getSystemSetting($pdo, 'system_name', 'Krishna Review System');
         $rechargeUrl = APP_URL . '/client_recharge.php';
@@ -42,7 +40,7 @@ final class WalletLowBalanceJob
 
             $message = "Namaste {$business}! 💰\n"
                 . "Your {$systemName} wallet balance is low: ₹{$balance} (below ₹{$threshold}).\n"
-                . "Recharge now so your review page stays open for customers:\n{$rechargeUrl}\n\n— {$systemName}";
+                . "Recharge now. Without credits your customers do not see the \"Post on Google\" button:\n{$rechargeUrl}\n\n— {$systemName}";
 
             $id = queueWhatsAppMessage(
                 $pdo,

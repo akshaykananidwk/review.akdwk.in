@@ -61,6 +61,14 @@ return [
         'schedule_value' => '0 03:00',
         'enabled_by_default' => true,
     ],
+    'purchase_events' => [
+        'class' => 'PurchaseEventsJob',
+        'name' => 'Purchases to Google Analytics & Meta',
+        'description' => 'Reports each payment that Razorpay has confirmed, once, and only for customers who accepted cookies. Needs the API secret and access token from Global Settings.',
+        'schedule_type' => 'every_minutes',
+        'schedule_value' => '1',
+        'enabled_by_default' => true,
+    ],
     'ak_earn_outbox' => [
         'class' => 'AkEarnOutboxJob',
         'name' => 'AK Earn — Send Queued Events',

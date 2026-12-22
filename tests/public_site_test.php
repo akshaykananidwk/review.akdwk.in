@@ -74,10 +74,15 @@ foreach (glob(TestRunner::path('public/*.php')) ?: [] as $file) {
 $register = TestRunner::source('app/views/client/register.php');
 $recharge = TestRunner::source('app/views/client/recharge.php');
 TestRunner::ok('a registration is reported before the redirect', str_contains($register, "trackEvent('sign_up',{method:'website'},()=>{ if(r.redirect){ window.location.href=r.redirect; } });"));
-$paid = TestRunner::between($recharge, 'if (vdata.ok) {', '} else {');
-TestRunner::ok('a payment is reported only once verified', str_contains($paid, "trackEvent('purchase'") && substr_count($recharge, "trackEvent('purchase'") === 1);
-TestRunner::ok('a payment carries its order id', str_contains($paid, 'transaction_id: data.order_id'), 'Analytics drops a repeat of the same id');
-TestRunner::ok('no personal detail is sent', !preg_match('/prefill|email|mobile|contact|business/i', TestRunner::between($paid, "trackEvent('purchase'", '});')));
+TestRunner::ok(
+    'the browser reports no payment',
+    !str_contains($recharge . TestRunner::source('app/views/client/subscription_renew.php'), 'trackEvent')
+        && stripos(TestRunner::source('app/views/partials/track_event.php'), "'Purchase'") === false,
+    'the server does: see purchase_event_test.php'
+);
+foreach (['public/index.php', 'public/demo.php', 'app/views/client/register.php'] as $page) {
+    TestRunner::ok("{$page} has the WhatsApp button, after the cookie banner", preg_match('/cookie_banner\.php.*whatsapp_button\.php/s', TestRunner::source($page)) === 1);
+}
 TestRunner::ok('a redirect never waits on Analytics', str_contains(TestRunner::source('app/views/partials/track_event.php'), 'setTimeout(finish, 800)'));
 
 // ---------------------------------------------------------------------
