@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
+require_once __DIR__ . '/DatabaseRestorer.php';
 
 /**
  * GitHubUpdateService
@@ -23,8 +24,13 @@ require_once __DIR__ . '/../helpers/settings_helper.php';
  *               system_migrations; existing files are baselined first)
  *   finalize -> restore permissions, clear caches, record new version
  *
- * On any failure after deploy started, rollback() restores the file
- * backup and the database dump. Protected paths (.env, config.php,
+ * On any failure after deploy started, the file backup and the database
+ * dump are restored. A rollback runs in short steps as well, so that no
+ * web server time limit can cut it in half:
+ *   rollback_load   -> copy the dump into new tables, a few seconds per
+ *                      call; the live site is not touched
+ *   rollback_finish -> exchange the tables in one go, restore the code
+ * A step that was cut off is simply repeated. Protected paths (.env, config.php,
  * public/uploads, storage) are never written by deploy or rollback.
  */
 final class GitHubUpdateService
@@ -65,7 +71,21 @@ final class GitHubUpdateService
         'finalize' => 100,
     ];
 
+    public const ROLLBACK_STEPS = ['rollback_load', 'rollback_finish'];
+
+    /** Working time of one rollback request; web servers allow 30+. */
+    private const ROLLBACK_SLICE_SECONDS = 8.0;
+
+    /** The updater's own files are restored last: until then an interrupted rollback can be continued. */
+    private const RESTORE_LAST = [
+        'app/services/DatabaseRestorer.php',
+        'app/views/admin/system_update.php',
+        'app/controllers/SystemUpdateController.php',
+        'app/services/GitHubUpdateService.php',
+    ];
+
     private PDO $pdo;
+    private DatabaseRestorer $restorer;
     private string $rootDir;
     private string $backupsDir;
     private string $updatesDir;
@@ -74,6 +94,7 @@ final class GitHubUpdateService
     public function __construct(?PDO $pdo = null)
     {
         $this->pdo = $pdo ?? getPDO();
+        $this->restorer = new DatabaseRestorer($this->pdo);
         $this->rootDir = rtrim(str_replace('\\', '/', dirname(__DIR__, 2)), '/');
         $this->backupsDir = $this->rootDir . '/storage/backups';
         $this->updatesDir = $this->rootDir . '/storage/updates';
@@ -356,11 +377,13 @@ final class GitHubUpdateService
         $rolledBack = false;
 
         // Files were touched from `deploy` onwards — restore the backup.
+        // Should that stop after the database exchange, the entry stays
+        // open (next_step rollback_finish) so the page can continue it.
         if (in_array($step, ['deploy', 'migrate', 'finalize'], true)) {
             try {
                 $update = $this->getUpdate($updateId);
                 if (!empty($update['backup_id'])) {
-                    $this->restoreBackup((int)$update['backup_id'], $updateId);
+                    $this->rollBackFailedUpdate($update, $e);
                     $rolledBack = true;
                     $this->safeLog($updateId, 'Automatic rollback completed — previous code and database restored.');
                 }
@@ -373,7 +396,7 @@ final class GitHubUpdateService
             $stmt = $this->pdo->prepare("
                 UPDATE system_updates
                 SET status = :st, error_message = :err, finished_at = NOW(), next_step = NULL
-                WHERE id = :id
+                WHERE id = :id AND COALESCE(next_step, '') <> 'rollback_finish'
             ");
             $stmt->execute([
                 ':st' => $rolledBack ? 'rolled_back' : 'failed',
@@ -478,7 +501,14 @@ final class GitHubUpdateService
         }
 
         $log('Creating database backup: ' . basename($dumpPath));
-        $tables = $this->dumpDatabase($dumpPath);
+        if (!$this->restorer->tryLock()) {
+            throw new RuntimeException('A rollback is running; no backup can be taken right now.');
+        }
+        try {
+            $tables = $this->dumpDatabase($dumpPath);
+        } finally {
+            $this->restorer->unlock();
+        }
         $log('Database backup done (' . $tables . ' tables, ' . $this->humanBytes((int)filesize($dumpPath)) . ').');
         $this->pdo->prepare("UPDATE system_update_backups SET size_bytes = :s WHERE id = :id")
             ->execute([':s' => (int)filesize($zipPath) + (int)filesize($dumpPath), ':id' => $backupId]);
@@ -826,118 +856,393 @@ final class GitHubUpdateService
     // ------------------------------------------------------------------
 
     /**
-     * Manual rollback to a stored backup (creates its own history row).
+     * Start a manual rollback to a stored backup (creates its own history
+     * row). Everything that can be checked is checked first; the work is
+     * done by continueRollback(), which the page calls until it is done.
      */
     public function rollbackToBackup(int $backupId, int $adminId): int
     {
         $backup = $this->getBackup($backupId);
+        $this->assertBackupUsable($backup);
         $this->acquireLock();
 
-        $stmt = $this->pdo->prepare("
-            INSERT INTO system_updates
-                (update_type, from_version, to_version, from_commit, to_commit,
-                 status, backup_id, initiated_by_admin_id, started_at, created_at)
-            VALUES ('rollback', :fv, :tv, :fc, :tc, 'running', :b, :a, NOW(), NOW())
-        ");
-        $stmt->execute([
-            ':fv' => $this->getCurrentVersion(),
-            ':tv' => (string)$backup['app_version'],
-            ':fc' => $this->getCurrentCommit(),
-            ':tc' => (string)$backup['commit_hash'],
-            ':b' => $backupId,
-            ':a' => $adminId,
-        ]);
-        $rollbackId = (int)$this->pdo->lastInsertId();
-
         try {
-            $this->restoreBackup($backupId, $rollbackId);
-            upsertSystemSetting($this->pdo, 'app_current_commit', (string)$backup['commit_hash'], 'string', $adminId);
-            $this->pdo->prepare("
-                UPDATE system_updates SET status = 'success', progress = 100, finished_at = NOW() WHERE id = :id
-            ")->execute([':id' => $rollbackId]);
-            $this->logUpdate($rollbackId, 'Manual rollback to backup "' . $backup['backup_name'] . '" completed.');
+            $stmt = $this->pdo->prepare("
+                INSERT INTO system_updates
+                    (update_type, from_version, to_version, from_commit, to_commit,
+                     status, next_step, progress, backup_id, initiated_by_admin_id, started_at, created_at)
+                VALUES ('rollback', :fv, :tv, :fc, :tc, 'running', 'rollback_load', 2, :b, :a, NOW(), NOW())
+            ");
+            $stmt->execute([
+                ':fv' => $this->getCurrentVersion(),
+                ':tv' => (string)$backup['app_version'],
+                ':fc' => $this->getCurrentCommit(),
+                ':tc' => (string)$backup['commit_hash'],
+                ':b' => $backupId,
+                ':a' => $adminId,
+            ]);
+            $rollbackId = (int)$this->pdo->lastInsertId();
+            $this->logUpdate($rollbackId, 'Rollback to backup "' . $backup['backup_name'] . '" started.');
         } catch (Throwable $e) {
-            $this->pdo->prepare("
-                UPDATE system_updates SET status = 'failed', error_message = :e, finished_at = NOW() WHERE id = :id
-            ")->execute([':e' => substr($e->getMessage(), 0, 5000), ':id' => $rollbackId]);
             $this->releaseLock();
             throw $e;
         }
-        if (function_exists('opcache_reset')) {
-            @opcache_reset();
-        }
-        $this->releaseLock();
         return $rollbackId;
     }
 
-    private function restoreBackup(int $backupId, int $historyUpdateId): void
+    /** A rollback that was started and has not reached its end, or null. */
+    public function getUnfinishedRollback(): ?array
     {
-        $backup = $this->getBackup($backupId);
+        $row = $this->pdo->query("
+            SELECT * FROM system_updates
+            WHERE status = 'running' AND next_step IN ('" . implode("','", self::ROLLBACK_STEPS) . "')
+            ORDER BY id DESC LIMIT 1
+        ")->fetch();
+        return $row ?: null;
+    }
 
-        $zipAbs = $this->rootDir . '/' . ltrim((string)$backup['files_path'], '/');
-        if (!is_file($zipAbs)) {
-            throw new RuntimeException('Backup archive is missing on disk: ' . (string)$backup['files_path']);
+    /**
+     * Do the next part of a rollback. Called again and again by the page,
+     * and safe to call after a request was cut off or its answer lost.
+     *
+     * @return array the history row, plus 'busy' => true when another
+     *               request is working on the same rollback right now
+     */
+    public function continueRollback(int $updateId, float $seconds = self::ROLLBACK_SLICE_SECONDS): array
+    {
+        if (!$this->restorer->tryLock()) {
+            return $this->getUpdate($updateId) + ['busy' => true];
         }
-        $this->logUpdate($historyUpdateId, 'Restoring files from ' . basename($zipAbs) . ' ...');
+        try {
+            $update = $this->getUpdate($updateId);
+            if ($update['status'] !== 'running') {
+                return $update; // finished by a request whose answer got lost
+            }
+            if (!in_array($update['next_step'], self::ROLLBACK_STEPS, true)) {
+                throw new RuntimeException('This entry is not a rollback in progress.');
+            }
 
-        $zip = new ZipArchive();
-        if ($zip->open($zipAbs) !== true) {
-            throw new RuntimeException('Backup archive is corrupted (cannot open zip).');
-        }
-        $restored = 0;
-        for ($i = 0; $i < $zip->numFiles; $i++) {
-            $entry = (string)$zip->getNameIndex($i);
-            if ($entry === '' || str_contains($entry, '..') || str_starts_with($entry, '/')) {
-                continue;
-            }
-            if ($this->isProtectedPath($entry)) {
-                continue;
-            }
-            if (str_ends_with($entry, '/')) {
-                @mkdir($this->rootDir . '/' . rtrim($entry, '/'), 0755, true);
-                continue;
-            }
-            $content = $zip->getFromIndex($i);
-            if ($content === false) {
-                continue;
-            }
-            $target = $this->rootDir . '/' . $entry;
-            $dir = dirname($target);
-            if (!is_dir($dir)) {
-                @mkdir($dir, 0755, true);
-            }
-            $tmp = $target . '.updater_tmp';
-            if (@file_put_contents($tmp, $content) !== false && @rename($tmp, $target)) {
-                @chmod($target, 0644);
-                $restored++;
-            } else {
-                @unlink($tmp);
-            }
-        }
-        $zip->close();
-        $this->logUpdate($historyUpdateId, 'Files restored: ' . $restored . '.');
+            @set_time_limit(600);
+            ignore_user_abort(true);
+            @touch($this->lockPath());
 
+            try {
+                $this->rollbackStep($update, $seconds);
+            } catch (Throwable $e) {
+                $this->rollbackStepFailed($update, $e);
+                throw $e;
+            }
+            return $this->getUpdate($updateId);
+        } finally {
+            $this->restorer->unlock();
+        }
+    }
+
+    private function rollbackStep(array $update, float $seconds): void
+    {
+        $updateId = (int)$update['id'];
+        $backup = $this->getBackup((int)$update['backup_id']);
         $dumpAbs = $this->rootDir . '/' . ltrim((string)$backup['db_dump_path'], '/');
-        if (is_file($dumpAbs)) {
-            $this->logUpdate($historyUpdateId, 'Restoring database from ' . basename($dumpAbs) . ' ...');
+
+        if ($update['next_step'] === 'rollback_load') {
+            $state = $this->restorer->state();
+            if ($state === null || (int)$state['update_id'] !== $updateId) {
+                $hasDump = (string)$backup['db_dump_path'] !== '' && is_file($dumpAbs);
+                $this->restorer->begin($updateId, $hasDump ? $dumpAbs : null);
+                $this->logUpdate($updateId, $hasDump
+                    ? 'Reading the database backup ' . basename($dumpAbs) . '. The live data is not touched yet.'
+                    : 'This backup has no database file: only the code will be restored.');
+            }
+            if ($this->restorer->load($dumpAbs, microtime(true) + $seconds)) {
+                $totals = $this->restorer->totals();
+                if ($totals['tables'] > 0) {
+                    $this->logUpdate($updateId, 'Database backup read and counted: '
+                        . $totals['rows'] . ' rows in ' . $totals['tables'] . ' tables.');
+                }
+                $this->setRollbackProgress($updateId, 'rollback_finish', 85);
+            } else {
+                $this->setRollbackProgress($updateId, 'rollback_load', 5 + (int)($this->restorer->percentLoaded() * 0.8));
+            }
+            return;
+        }
+
+        $state = $this->restorer->state();
+        if ($state === null || (int)$state['update_id'] !== $updateId) {
+            throw new RuntimeException('The prepared database copy is missing. Start the rollback again.');
+        }
+        if (!$this->restorer->isSwapped()) {
             // The dump predates rows written since the backup was taken —
-            // snapshot the updater's own history so the restore does not
-            // erase update/backup records (or this very run's log).
-            $preservedBackups = $this->pdo->query('SELECT * FROM system_update_backups')->fetchAll();
-            $preservedUpdates = $this->pdo->query('SELECT * FROM system_updates')->fetchAll();
-            $statements = $this->restoreDatabase($dumpAbs);
-            $this->reinstateHistoryRows('system_update_backups', $preservedBackups);
-            $this->reinstateHistoryRows('system_updates', $preservedUpdates);
-            $this->logUpdate($historyUpdateId, 'Database restored (' . $statements . ' statements executed); update/backup history preserved.');
+            // carry the updater's own history over, so the restore does
+            // not erase update/backup records (or this very run's log).
+            $this->logUpdate($updateId, 'Exchanging the database tables ...');
+            foreach (['system_update_backups', 'system_updates'] as $table) {
+                $loaded = $this->restorer->loadedTable($table);
+                if ($loaded !== null) {
+                    $this->reinstateHistoryRows($loaded, $this->pdo->query("SELECT * FROM `{$table}`")->fetchAll());
+                }
+            }
+        }
+        $this->restorer->swap();
+        if ($this->restorer->totals()['tables'] > 0) {
+            $this->logUpdate($updateId, 'Database restored; update/backup history preserved.');
         }
 
         $this->pdo->prepare("
             UPDATE system_update_backups SET status = 'restored', restored_at = NOW() WHERE id = :id
-        ")->execute([':id' => $backupId]);
+        ")->execute([':id' => (int)$backup['id']]);
+        $manual = $update['update_type'] === 'rollback';
+        if ($manual) {
+            // No admin id: that account may not exist in the restored data.
+            upsertSystemSetting($this->pdo, 'app_current_commit', (string)$backup['commit_hash']);
+        }
+
+        // Last, because afterwards the older code answers the requests.
+        $this->restoreFiles($backup, $updateId);
+        $this->pdo->prepare("
+            UPDATE system_updates
+            SET status = :st, progress = 100, next_step = NULL, finished_at = NOW()
+            WHERE id = :id
+        ")->execute([':st' => $manual ? 'success' : 'rolled_back', ':id' => $updateId]);
+        $this->logUpdate($updateId, ($manual ? 'Rollback' : 'Automatic rollback') . ' to backup "'
+            . $backup['backup_name'] . '" completed.');
+
+        $this->restorer->clear();
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
+        $this->releaseLock();
+    }
+
+    private function setRollbackProgress(int $updateId, string $nextStep, int $progress): void
+    {
+        $this->pdo->prepare("UPDATE system_updates SET next_step = :n, progress = :p WHERE id = :id")
+            ->execute([':n' => $nextStep, ':p' => $progress, ':id' => $updateId]);
     }
 
     /**
-     * Upsert pre-restore history rows back into a freshly restored table
+     * Before the exchange an error costs nothing: remove the copy and say
+     * so. After it, the rollback stays open so that it can be continued.
+     */
+    private function rollbackStepFailed(array $update, Throwable $e): void
+    {
+        $updateId = (int)$update['id'];
+        $this->safeLog($updateId, 'ERROR during rollback: ' . $e->getMessage());
+        try {
+            if ($this->restorer->isSwapped()) {
+                $this->safeLog($updateId, 'The rollback is not finished yet: press "Continue Rollback".');
+                return;
+            }
+            $this->restorer->abort();
+            $this->safeLog($updateId, 'The live database was not changed.');
+        } catch (Throwable $ae) {
+            $this->safeLog($updateId, 'Clean-up after the failed rollback: ' . $ae->getMessage());
+        }
+        try {
+            $this->pdo->prepare("
+                UPDATE system_updates
+                SET status = 'failed', next_step = NULL, finished_at = NOW(),
+                    error_message = CONCAT(COALESCE(CONCAT(error_message, ' | '), ''), :e)
+                WHERE id = :id
+            ")->execute([
+                ':e' => 'Rollback failed, the live database was not changed: ' . substr($e->getMessage(), 0, 4000),
+                ':id' => $updateId,
+            ]);
+        } catch (Throwable $se) {
+            $this->writeLogFile($updateId, 'CRITICAL: could not mark this rollback as failed: ' . $se->getMessage());
+        }
+        $this->releaseLock();
+    }
+
+    /**
+     * Automatic rollback of a failed update, in the request that failed.
+     * If the web server cuts it off, it is an unfinished rollback like
+     * any other and the page offers to continue it.
+     */
+    private function rollBackFailedUpdate(array $update, Throwable $cause): void
+    {
+        $updateId = (int)$update['id'];
+        $this->pdo->prepare("UPDATE system_updates SET next_step = 'rollback_load', error_message = :e WHERE id = :id")
+            ->execute([':e' => substr($cause->getMessage(), 0, 5000), ':id' => $updateId]);
+        try {
+            do {
+                $state = $this->continueRollback($updateId);
+                if (!empty($state['busy'])) {
+                    throw new RuntimeException('Another rollback is running.');
+                }
+            } while ($state['status'] === 'running');
+        } catch (Throwable $e) {
+            // The database could not be put back. Its live tables are as
+            // the update left them; the previous code still has to return.
+            if (!$this->restorer->isSwapped()) {
+                $this->restoreFiles($this->getBackup((int)$update['backup_id']), $updateId);
+            }
+            throw $e;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Restoring the code
+    // ------------------------------------------------------------------
+
+    /** Refuse an unusable backup before anything has been changed. */
+    private function assertBackupUsable(array $backup): void
+    {
+        $zip = $this->openBackupArchive($backup);
+        $problems = $this->filesToRestore($zip)['problems'];
+        $zip->close();
+        if ($problems !== []) {
+            throw new RuntimeException('Rollback not started — the PHP user cannot write ' . count($problems)
+                . ' file(s): ' . implode('; ', array_slice($problems, 0, 10)) . '. Nothing was changed.');
+        }
+        $dumpAbs = $this->rootDir . '/' . ltrim((string)$backup['db_dump_path'], '/');
+        if ((string)$backup['db_dump_path'] !== '' && is_file($dumpAbs)) {
+            DatabaseRestorer::assertUsableDump($dumpAbs);
+        }
+    }
+
+    private function openBackupArchive(array $backup): ZipArchive
+    {
+        $zipAbs = $this->rootDir . '/' . ltrim((string)$backup['files_path'], '/');
+        if (!is_file($zipAbs)) {
+            throw new RuntimeException('Backup archive is missing on disk: ' . (string)$backup['files_path']);
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($zipAbs) !== true) {
+            throw new RuntimeException('Backup archive is corrupted (cannot open zip).');
+        }
+        return $zip;
+    }
+
+    /**
+     * Compare the archive with the live tree.
+     *
+     * @return array{changed:array<string,int>, identical:int, problems:string[]}
+     *   changed — relative path => index in the archive
+     */
+    private function filesToRestore(ZipArchive $zip): array
+    {
+        $changed = [];
+        $identical = 0;
+        $problems = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $stat = $zip->statIndex($i);
+            $entry = (string)($stat['name'] ?? '');
+            if ($entry === '' || str_ends_with($entry, '/') || !$this->isSafeRelativePath($entry)
+                || $this->isProtectedPath($entry)) {
+                continue;
+            }
+            $target = $this->rootDir . '/' . $entry;
+            if (is_file($target) && filesize($target) === (int)$stat['size']
+                && hexdec((string)hash_file('crc32b', $target)) === ((int)$stat['crc'] & 0xFFFFFFFF)) {
+                $identical++;
+                continue;
+            }
+            $changed[$entry] = $i;
+            $dir = dirname($target);
+            while (!is_dir($dir) && strlen($dir) > strlen($this->rootDir)) {
+                $dir = dirname($dir);
+            }
+            if (!is_writable($dir)) {
+                $problems[] = $entry . ' (directory not writable: ' . $dir . ')';
+            }
+        }
+        return ['changed' => $changed, 'identical' => $identical, 'problems' => $problems];
+    }
+
+    private function isSafeRelativePath(string $path): bool
+    {
+        return $path !== '' && !str_contains($path, '..') && !str_contains($path, "\0") && !str_starts_with($path, '/');
+    }
+
+    /**
+     * Put the backed-up code back and set newer files aside. The
+     * updater's own files come last: the moment the older updater is in
+     * place, an interrupted rollback can no longer be continued.
+     */
+    private function restoreFiles(array $backup, int $updateId): void
+    {
+        $zip = $this->openBackupArchive($backup);
+        try {
+            $plan = $this->filesToRestore($zip);
+            $newer = $this->filesAddedSince($zip, (int)$backup['id']);
+            $aside = 'storage/rolled_back/' . $updateId;
+            $failed = [];
+            $kept = [];
+            foreach ([false, true] as $own) {
+                $isTurn = static fn(string $path): bool => in_array($path, self::RESTORE_LAST, true) === $own;
+                foreach (array_filter($plan['changed'], $isTurn, ARRAY_FILTER_USE_KEY) as $path => $index) {
+                    if (!$this->writeRestoredFile($path, $zip->getFromIndex($index))) {
+                        $failed[] = $path;
+                    }
+                }
+                if ($failed !== []) {
+                    throw new RuntimeException(count($failed) . ' file(s) could not be restored: '
+                        . implode(', ', array_slice($failed, 0, 10)));
+                }
+                foreach (array_filter($newer, $isTurn) as $path) {
+                    $target = $this->rootDir . '/' . $aside . '/' . $path;
+                    if (!(is_dir(dirname($target)) || @mkdir(dirname($target), 0755, true))
+                        || !@rename($this->rootDir . '/' . $path, $target)) {
+                        $kept[] = $path;
+                    }
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+        $this->logUpdate($updateId, 'Files restored: ' . count($plan['changed'])
+            . ', already the same: ' . $plan['identical']
+            . ', newer files moved to ' . $aside . ': ' . (count($newer) - count($kept)) . '.');
+        if ($kept !== []) {
+            $this->logUpdate($updateId, 'Newer files that could not be moved: ' . implode(', ', $kept));
+        }
+    }
+
+    private function writeRestoredFile(string $path, string|false $content): bool
+    {
+        $target = $this->rootDir . '/' . $path;
+        if (!is_dir(dirname($target))) {
+            @mkdir(dirname($target), 0755, true);
+        }
+        $tmp = $target . '.updater_tmp';
+        if ($content === false || @file_put_contents($tmp, $content) !== strlen($content) || !@rename($tmp, $target)) {
+            @unlink($tmp);
+            return false;
+        }
+        @chmod($target, 0644);
+        return true;
+    }
+
+    /**
+     * Files that an update added after this backup do not belong to the
+     * restored version: its pages would still open, and its migrations
+     * would run again with the next update. Only files recorded as added
+     * by an update count, and they are moved, never deleted.
+     *
+     * @return string[] relative paths
+     */
+    private function filesAddedSince(ZipArchive $zip, int $backupId): array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT changed_files FROM system_updates WHERE update_type = 'update' AND backup_id >= :b
+        ");
+        $stmt->execute([':b' => $backupId]);
+        $newer = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $json) {
+            foreach (json_decode((string)$json, true) ?: [] as $file) {
+                $path = (string)($file['filename'] ?? '');
+                if (in_array($file['status'] ?? '', ['added', 'renamed', 'copied'], true)
+                    && $this->isSafeRelativePath($path) && !$this->isProtectedPath($path)
+                    && $zip->locateName($path) === false && is_file($this->rootDir . '/' . $path)) {
+                    $newer[$path] = $path;
+                }
+            }
+        }
+        return array_values($newer);
+    }
+
+    /**
+     * Upsert pre-restore history rows into the loaded copy of their table
      * (by explicit id). Columns are intersected with the restored schema
      * so restoring an older schema can never make this throw.
      *
@@ -987,7 +1292,7 @@ final class GitHubUpdateService
     }
 
     // ------------------------------------------------------------------
-    // Database dump / restore (pure PHP — no shell dependency)
+    // Database dump (pure PHP — no shell dependency); see DatabaseRestorer
     // ------------------------------------------------------------------
 
     private function dumpDatabase(string $dumpPath): int
@@ -1005,8 +1310,8 @@ final class GitHubUpdateService
         foreach ($tables as $row) {
             $table = (string)$row[0];
             $type = (string)($row[1] ?? 'BASE TABLE');
-            if ($type !== 'BASE TABLE') {
-                continue; // skip views
+            if ($type !== 'BASE TABLE' || DatabaseRestorer::isWorkTable($table)) {
+                continue; // skip views and the tables of an unfinished rollback
             }
             $quoted = '`' . str_replace('`', '``', $table) . '`';
             $create = $this->pdo->query("SHOW CREATE TABLE {$quoted}")->fetch(PDO::FETCH_NUM);
@@ -1037,72 +1342,6 @@ final class GitHubUpdateService
         fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
         fclose($fh);
         return $count;
-    }
-
-    private function restoreDatabase(string $dumpPath): int
-    {
-        $fh = fopen($dumpPath, 'rb');
-        if ($fh === false) {
-            throw new RuntimeException('Cannot open the database dump file.');
-        }
-        $executed = 0;
-        $buffer = '';
-        $this->pdo->exec('SET FOREIGN_KEY_CHECKS=0');
-        try {
-            while (($line = fgets($fh)) !== false) {
-                if ($buffer === '' && (str_starts_with($line, '--') || trim($line) === '')) {
-                    continue;
-                }
-                $buffer .= $line;
-                // Our own dump format guarantees statements end with ";\n".
-                if (str_ends_with(rtrim($line, "\r\n") , ';') && $this->statementLooksComplete($buffer)) {
-                    $sql = trim($buffer);
-                    $buffer = '';
-                    if ($sql !== '') {
-                        $this->pdo->exec($sql);
-                        $executed++;
-                    }
-                }
-            }
-            if (trim($buffer) !== '') {
-                $this->pdo->exec(trim($buffer));
-                $executed++;
-            }
-        } finally {
-            fclose($fh);
-            $this->pdo->exec('SET FOREIGN_KEY_CHECKS=1');
-        }
-        return $executed;
-    }
-
-    /**
-     * CREATE TABLE statements span multiple lines; make sure we do not
-     * split inside one by requiring balanced parentheses outside strings.
-     */
-    private function statementLooksComplete(string $sql): bool
-    {
-        $depth = 0;
-        $inString = false;
-        $len = strlen($sql);
-        for ($i = 0; $i < $len; $i++) {
-            $ch = $sql[$i];
-            if ($inString) {
-                if ($ch === '\\') {
-                    $i++;
-                } elseif ($ch === "'") {
-                    $inString = false;
-                }
-                continue;
-            }
-            if ($ch === "'") {
-                $inString = true;
-            } elseif ($ch === '(') {
-                $depth++;
-            } elseif ($ch === ')') {
-                $depth--;
-            }
-        }
-        return $depth === 0 && !$inString;
     }
 
     // ------------------------------------------------------------------
@@ -1356,12 +1595,47 @@ final class GitHubUpdateService
             }
             @unlink($path); // stale lock from a crashed run
         }
+        $this->settleAbandonedRollback();
         if (@file_put_contents($path, (string)getmypid(), LOCK_EX) === false) {
             throw new RuntimeException('Cannot create the update lock file (storage/ not writable?).');
         }
         // We hold the lock now, so anything else still marked "running"
         // from before the stale window is dead and can be closed out.
         $this->closeOrphanedUpdates();
+    }
+
+    /**
+     * Before starting something new: a rollback that nobody continued.
+     * While it was only copying, the live site was never touched and the
+     * copy can go. Past that point it has to be finished first.
+     */
+    private function settleAbandonedRollback(): void
+    {
+        $open = $this->getUnfinishedRollback();
+        if ($open !== null && ($open['update_type'] === 'update' || $this->restorer->isSwapped())) {
+            throw new RuntimeException('Rollback #' . $open['id'] . ' is not finished yet. Press "Continue Rollback" first.');
+        }
+        if (!$this->restorer->tryLock()) {
+            throw new RuntimeException('A rollback is still running. Try again in a few minutes.');
+        }
+        try {
+            if ($this->restorer->isSwapped()) {
+                $this->restorer->swap(); // only tidying up is left
+                $this->restorer->clear();
+            } else {
+                $this->restorer->abort();
+            }
+            if ($open !== null) {
+                $this->pdo->prepare("
+                    UPDATE system_updates
+                    SET status = 'failed', next_step = NULL, finished_at = NOW(),
+                        error_message = 'Interrupted and not continued. The live site was not changed.'
+                    WHERE id = :id
+                ")->execute([':id' => (int)$open['id']]);
+            }
+        } finally {
+            $this->restorer->unlock();
+        }
     }
 
     public function releaseLock(): void
@@ -1649,7 +1923,11 @@ final class GitHubUpdateService
             WHERE status <> 'deleted'
             ORDER BY id DESC
         ")->fetchAll();
+        $inUse = (int)($this->getUnfinishedRollback()['backup_id'] ?? 0);
         foreach (array_slice($rows, $keep) as $row) {
+            if ((int)$row['id'] === $inUse) {
+                continue;
+            }
             foreach (['files_path', 'db_dump_path'] as $key) {
                 if (!empty($row[$key])) {
                     $abs = $this->rootDir . '/' . ltrim((string)$row[$key], '/');

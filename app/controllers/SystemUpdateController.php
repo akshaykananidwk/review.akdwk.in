@@ -17,7 +17,8 @@ require_once __DIR__ . '/../services/GitHubUpdateService.php';
  * The browser drives the update one step at a time (backup, download,
  * verify, deploy, migrate, finalize) so the UI can show a live progress
  * bar and per-step log while the server enforces order, locking, CSRF
- * and automatic rollback on failure.
+ * and automatic rollback on failure. A rollback is driven the same way,
+ * in short requests, and can be continued after an interruption.
  */
 final class SystemUpdateController
 {
@@ -64,6 +65,7 @@ final class SystemUpdateController
         $lastUpdateAt = getSystemSetting($pdo, 'app_last_update_at', '');
         $updateHistory = $tablesReady ? $service->getUpdateHistory(20) : [];
         $backupHistory = $tablesReady ? $service->getBackupHistory(20) : [];
+        $unfinishedRollback = $tablesReady ? $service->getUnfinishedRollback() : null;
         $csrfToken = csrfGenerateToken();
 
         $pageTitle = 'System Update';
@@ -131,8 +133,21 @@ final class SystemUpdateController
                         throw new RuntimeException('Invalid backup selected.');
                     }
                     $rollbackId = $service->rollbackToBackup($backupId, $adminId);
-                    logAdminActivity($pdo, $adminId, 'ROLLBACK', 'system_updates', $rollbackId, 'Rolled back to backup #' . $backupId);
                     echo json_encode(['ok' => true, 'update' => $this->presentUpdate($service->getUpdate($rollbackId))]);
+                    return;
+
+                case 'rollback_step':
+                    $rollbackId = (int)($input['update_id'] ?? 0);
+                    if ($rollbackId <= 0) {
+                        throw new RuntimeException('Invalid rollback request.');
+                    }
+                    $wasRunning = $service->getUpdate($rollbackId)['status'] === 'running';
+                    $update = $service->continueRollback($rollbackId);
+                    if ($wasRunning && $update['status'] === 'success') {
+                        // Logged at the end: the restore replaces the activity log.
+                        logAdminActivity($pdo, $adminId, 'ROLLBACK', 'system_updates', $rollbackId, 'Rolled back to backup #' . (int)$update['backup_id']);
+                    }
+                    echo json_encode(['ok' => true, 'busy' => !empty($update['busy']), 'update' => $this->presentUpdate($update)]);
                     return;
 
                 default:

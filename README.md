@@ -234,6 +234,13 @@ from GitHub — no more ZIP uploads.
 - **Safety**: any failure after deploy triggers an automatic rollback of both
   code and database from the pre-update backup. Manual rollback to any stored
   backup is available in Backup History.
+- **Rollback in short steps** (`app/services/DatabaseRestorer.php`): the backup is
+  first copied into new tables, a few seconds per request, while the live
+  tables stay untouched. Then all tables are exchanged in one atomic `RENAME`
+  and the code is restored. A request that the web server cuts off is simply
+  repeated, and an interrupted rollback shows a **Continue Rollback** button.
+  Everything saved after the backup is lost. Files that an update had added
+  since are moved to `storage/rolled_back/<number>/`.
 - **Never touched** by update, backup or rollback: `.env`,
   `app/config/config.php`, `public/uploads/`, `storage/` (logs/backups),
   `public/.well-known/`.

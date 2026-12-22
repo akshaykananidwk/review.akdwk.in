@@ -5,7 +5,8 @@ declare(strict_types=1);
  *
  * Variables provided by SystemUpdateController::index():
  * $tablesReady, $config, $currentVersion, $currentCommit, $lastCheck,
- * $lastUpdateAt, $updateHistory, $backupHistory, $csrfToken, $flash, $flashError
+ * $lastUpdateAt, $updateHistory, $backupHistory, $unfinishedRollback,
+ * $csrfToken, $flash, $flashError
  */
 require __DIR__ . '/partials/layout_head.php';
 
@@ -37,6 +38,20 @@ $statusBadge = static function (string $status): string {
       <input type="hidden" name="action" value="install_updater_tables">
       <button type="submit" class="btn btn-primary">Install Update System</button>
     </form>
+  </div>
+<?php endif; ?>
+
+<?php if (!empty($unfinishedRollback)): ?>
+  <div class="card" id="unfinishedRollback" style="border:1px solid #fcd34d;background:#fffbeb">
+    <h3 style="margin-top:0;color:#92400e">Rollback #<?= (int)$unfinishedRollback['id'] ?> is not finished</h3>
+    <p style="margin-top:4px">
+      <?= $unfinishedRollback['next_step'] === 'rollback_load'
+        ? 'It stopped while the backup was being read. The live data has not been changed.'
+        : 'It stopped during the last step.' ?>
+      Press the button to carry on from where it stopped.
+    </p>
+    <button type="button" class="btn btn-primary" id="btnContinueRollback"
+            data-update-id="<?= (int)$unfinishedRollback['id'] ?>">Continue Rollback</button>
   </div>
 <?php endif; ?>
 
@@ -149,7 +164,8 @@ $statusBadge = static function (string $status): string {
   <h3 style="margin-top:0;color:var(--peacock)">Backup History</h3>
   <p style="color:var(--muted);margin-top:4px">
     A full code + database backup is taken automatically before every update.
-    Rolling back restores both. Protected data (<code>.env</code>, <code>config.php</code>,
+    Rolling back restores both: everything saved after that backup (new businesses, payments, visits)
+    is lost. Protected data (<code>.env</code>, <code>config.php</code>,
     <code>public/uploads/</code>, logs) is never touched by updates or rollbacks.
   </p>
   <?php if (empty($backupHistory)): ?>
@@ -169,7 +185,8 @@ $statusBadge = static function (string $status): string {
             <td><?= $statusBadge((string)$b['status']) ?></td>
             <td><?= htmlspecialchars((string)$b['created_at']) ?></td>
             <td><button type="button" class="btn btn-toggle btn-rollback" data-backup-id="<?= (int)$b['id'] ?>"
-                        data-backup-name="<?= htmlspecialchars((string)$b['backup_name']) ?>">Rollback</button></td>
+                        data-backup-name="<?= htmlspecialchars((string)$b['backup_name']) ?>"
+                        data-backup-time="<?= htmlspecialchars((string)$b['created_at']) ?>">Rollback</button></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
@@ -191,6 +208,10 @@ $statusBadge = static function (string $status): string {
     ['migrate',  'DB Migration'],
     ['finalize', 'Finalize']
   ];
+  var ROLLBACK_STEPS = [
+    ['rollback_load',   'Read Backup'],
+    ['rollback_finish', 'Restore Data & Code']
+  ];
 
   var btnCheck = document.getElementById('btnCheck');
   var btnUpdate = document.getElementById('btnUpdate');
@@ -202,6 +223,7 @@ $statusBadge = static function (string $status): string {
   var stepList = document.getElementById('stepList');
   var logBox = document.getElementById('updateLog');
   var running = false;
+  var deployStarted = false;
 
   function esc(s) {
     var d = document.createElement('div');
@@ -219,8 +241,8 @@ $statusBadge = static function (string $status): string {
     }).then(function (r) { return r.json(); });
   }
 
-  function renderSteps(activeIdx, failedIdx) {
-    stepList.innerHTML = STEPS.map(function (s, i) {
+  function renderSteps(activeIdx, failedIdx, steps) {
+    stepList.innerHTML = (steps || STEPS).map(function (s, i) {
       var mark = '⏳', color = '#94a3b8';
       if (failedIdx === i) { mark = '✖'; color = '#991b1b'; }
       else if (i < activeIdx) { mark = '✔'; color = '#065f46'; }
@@ -297,6 +319,7 @@ $statusBadge = static function (string $status): string {
   function runSteps(updateId, stepIdx) {
     if (stepIdx >= STEPS.length) return Promise.resolve();
     renderSteps(stepIdx, -1);
+    deployStarted = deployStarted || STEPS[stepIdx][0] === 'deploy';
     return api({action: 'run_step', update_id: updateId, step: STEPS[stepIdx][0]}).then(function (res) {
       if (!res.ok) {
         // Pull the final state (status + rollback log) before failing.
@@ -319,6 +342,78 @@ $statusBadge = static function (string $status): string {
     });
   }
 
+  function rollbackStepIndex(u) {
+    return ROLLBACK_STEPS.findIndex(function (s) { return s[0] === u.next_step; });
+  }
+
+  // Repeat the rollback step until the server reports the end. Every step
+  // can be repeated safely, so a lost connection or a gateway timeout is
+  // answered by asking again.
+  function driveRollback(updateId) {
+    return new Promise(function (resolve, reject) {
+      var misses = 0;
+
+      function ask() {
+        api({action: 'rollback_step', update_id: updateId}).then(function (res) {
+          if (res.ok) return res;
+          // The step failed, or the older code is already answering: the
+          // history entry knows which.
+          return api({action: 'get_update', update_id: updateId}).then(function (st) {
+            return {error: res.error, update: st.ok ? st.update : null};
+          });
+        }).then(answered, missed);
+      }
+
+      function missed(e) {
+        misses++;
+        if (misses >= 10) { reject(e); return; }
+        setTimeout(ask, 3000);
+      }
+
+      function answered(res) {
+        misses = 0;
+        var u = res.update;
+        if (u) applyUpdateState(u);
+        if (u && (u.status === 'success' || u.status === 'rolled_back')) { resolve(u); return; }
+        if (res.error || !u || u.status !== 'running') {
+          reject(new Error(res.error || (u && u.error_message) || 'Rollback failed'));
+          return;
+        }
+        renderSteps(rollbackStepIndex(u), -1, ROLLBACK_STEPS);
+        setTimeout(ask, res.busy ? 2000 : 100);
+      }
+
+      ask();
+    });
+  }
+
+  function showRollback(promise, onFail) {
+    running = true;
+    btnUpdate.disabled = true;
+    btnCheck.disabled = true;
+    panel.style.display = 'block';
+    panel.scrollIntoView({behavior: 'smooth', block: 'center'});
+    title.style.color = '';
+    title.textContent = 'Rolling back… please keep this page open.';
+    renderSteps(0, -1, ROLLBACK_STEPS);
+    setProgress(2);
+    return promise().then(function () {
+      setProgress(100);
+      renderSteps(ROLLBACK_STEPS.length, -1, ROLLBACK_STEPS);
+      title.textContent = '✔ Rollback completed.';
+      title.style.color = '#065f46';
+      setTimeout(function () { window.location.reload(); }, 2000);
+    }).catch(function (e) {
+      title.textContent = '✖ Rollback stopped. Reload this page: if it is not finished, a "Continue Rollback" button is shown.';
+      title.style.color = '#991b1b';
+      logBox.textContent += '\n[ERROR] ' + e.message;
+      logBox.scrollTop = logBox.scrollHeight;
+      running = false;
+      btnCheck.disabled = false;
+      onFail();
+    });
+  }
+
   btnUpdate && btnUpdate.addEventListener('click', function () {
     if (running) return;
     if (!confirm('Start the update now?\n\nA full backup (code + database) is taken first. If anything fails, the system rolls back automatically.')) {
@@ -333,8 +428,11 @@ $statusBadge = static function (string $status): string {
     setProgress(2);
     renderSteps(-1, -1);
 
+    var updateId = 0;
+    deployStarted = false;
     api({action: 'start_update'}).then(function (res) {
       if (!res.ok) throw new Error(res.error || 'Could not start the update');
+      updateId = res.update.id;
       applyUpdateState(res.update);
       return runSteps(res.update.id, 0);
     }).then(function () {
@@ -342,9 +440,26 @@ $statusBadge = static function (string $status): string {
       title.style.color = '#065f46';
       setTimeout(function () { window.location.reload(); }, 2500);
     }).catch(function (e) {
+      // The request that failed may have been cut off while it was
+      // putting the backup back: finish that first.
+      if (!updateId || e.updateStatus) throw e;
+      return api({action: 'get_update', update_id: updateId}).then(function (st) {
+        if (!st.ok) throw e;
+        applyUpdateState(st.update);
+        e.updateStatus = st.update.status;
+        if (st.update.status !== 'running' || rollbackStepIndex(st.update) === -1) throw e;
+        title.textContent = 'Update failed — restoring the previous version… please keep this page open.';
+        return driveRollback(updateId).then(function (u) {
+          e.updateStatus = u.status;
+          throw e;
+        });
+      });
+    }).catch(function (e) {
       title.textContent = e.updateStatus === 'rolled_back'
         ? '✖ Update failed — automatic rollback restored the previous version.'
-        : '✖ Update stopped before deploy — nothing on the site was changed.';
+        : (deployStarted
+          ? '✖ Update stopped. Reload this page and read the last entry of the history.'
+          : '✖ Update stopped before deploy — nothing on the site was changed.');
       title.style.color = '#991b1b';
       logBox.textContent += '\n[ERROR] ' + e.message;
       logBox.scrollTop = logBox.scrollHeight;
@@ -359,32 +474,35 @@ $statusBadge = static function (string $status): string {
       if (running) return;
       var id = parseInt(btn.getAttribute('data-backup-id'), 10);
       var name = btn.getAttribute('data-backup-name');
-      if (!confirm('Rollback to backup "' + name + '"?\n\nThis restores BOTH the code and the database from that backup. Protected data (.env, uploads) is not touched.')) {
+      if (!confirm('Rollback to backup "' + name + '"?\n\nThis restores BOTH the code and the database as they were at ' +
+          btn.getAttribute('data-backup-time') + '. Everything saved after that (new businesses, payments, visits) is lost.' +
+          '\n\nProtected data (.env, uploads) is not touched.')) {
         return;
       }
-      running = true;
       btn.disabled = true;
       btn.textContent = 'Rolling back…';
-      panel.style.display = 'block';
-      title.textContent = 'Rolling back…';
-      renderSteps(-1, -1);
-      setProgress(10);
-      api({action: 'rollback', backup_id: id}).then(function (res) {
-        if (!res.ok) throw new Error(res.error || 'Rollback failed');
-        applyUpdateState(res.update);
-        setProgress(100);
-        title.textContent = '✔ Rollback completed.';
-        title.style.color = '#065f46';
-        setTimeout(function () { window.location.reload(); }, 2000);
-      }).catch(function (e) {
-        title.textContent = '✖ Rollback failed.';
-        title.style.color = '#991b1b';
-        logBox.textContent += '\n[ERROR] ' + e.message;
-        running = false;
+      logBox.textContent = '';
+      showRollback(function () {
+        return api({action: 'rollback', backup_id: id}).then(function (res) {
+          if (!res.ok) throw new Error(res.error || 'Rollback failed');
+          applyUpdateState(res.update);
+          return driveRollback(res.update.id);
+        });
+      }, function () {
         btn.disabled = false;
         btn.textContent = 'Rollback';
       });
     });
+  });
+
+  var btnContinue = document.getElementById('btnContinueRollback');
+  btnContinue && btnContinue.addEventListener('click', function () {
+    if (running) return;
+    btnContinue.disabled = true;
+    logBox.textContent = '';
+    showRollback(function () {
+      return driveRollback(parseInt(btnContinue.getAttribute('data-update-id'), 10));
+    }, function () { btnContinue.disabled = false; });
   });
 })();
 </script>
