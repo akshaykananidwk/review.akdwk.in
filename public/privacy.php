@@ -177,6 +177,7 @@ ob_start();
     <tr><td><code>PHPSESSID</code></td><td>Keeps you signed in and protects forms against cross-site request forgery</td><td>No — the site cannot work without it</td></tr>
     <tr><td><code>ak_cookie_consent</code></td><td>Remembers the choice you made on the cookie banner</td><td>No — it exists to honour your choice</td></tr>
     <tr><td><code>ak_ref</code>, <code>ak_vid</code></td><td>Remembers which partner referred you, so they are credited</td><td>No — strictly needed to pay partners correctly</td></tr>
+    <tr><td><code>krs_from</code></td><td>Set only if you open the sign-up link on a business's review page. Remembers for 30 days which business that was, so we know who introduced you</td><td>No — set only when you follow that link, and never used for advertising</td></tr>
     <tr><td><code>_ga</code>, <code>_ga_*</code></td><td>Google Analytics — how pages are used</td><td><strong>Yes.</strong> Not written unless you accept</td></tr>
   </tbody>
 </table></div>

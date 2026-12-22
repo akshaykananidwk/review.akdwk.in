@@ -13,6 +13,7 @@ require_once __DIR__ . '/../services/AiReviewService.php';
 require_once __DIR__ . '/../services/StandeeComposerService.php';
 require_once __DIR__ . '/../services/WalletService.php';
 require_once __DIR__ . '/../services/WhatsAppService.php';
+require_once __DIR__ . '/../services/SignupSourceService.php';
 require_once __DIR__ . '/../helpers/rate_limit_helper.php';
 require_once __DIR__ . '/../services/Logger.php';
 
@@ -25,6 +26,7 @@ final class ClientController
         // one once the HTML head has already been sent.
         secureSessionStart();
         $pdo = getPDO();
+        (new SignupSourceService($pdo))->remember();
         $categories = $pdo->query("SELECT id, category_name FROM business_categories WHERE is_active = 1 ORDER BY category_name")->fetchAll();
         if ($this->hasFacilitiesCategoryColumn($pdo)) {
             $facilities = $pdo->query("
@@ -158,6 +160,9 @@ final class ClientController
                 }
             }
 
+            $signupSource = new SignupSourceService($pdo);
+            $signupSource->record($clientId);
+
             if (is_array($selectedFacilities)) {
                 if ($this->hasFacilitiesCategoryColumn($pdo)) {
                     $allowedFacilitiesStmt = $pdo->prepare("
@@ -248,6 +253,7 @@ final class ClientController
             }
 
             $pdo->commit();
+            $signupSource->forget();
 
             secureSessionStart();
             session_regenerate_id(true);

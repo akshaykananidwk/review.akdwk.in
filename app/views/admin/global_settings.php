@@ -30,7 +30,7 @@ require __DIR__ . '/partials/layout_head.php';
     <div class="grid">
       <div><label>System Name</label><input name="system_name" value="<?= htmlspecialchars($systemName) ?>" required></div>
       <div><label>Support Mobile</label><input name="support_mobile" value="<?= htmlspecialchars($supportMobile) ?>" placeholder="+91xxxxxxxxxx"></div>
-      <div><label>Helpline / Lead Generation Number</label><input name="helpline_number" value="<?= htmlspecialchars($helplineNumber) ?>" placeholder="+91xxxxxxxxxx"><div class="hint">Shown on the public review page footer for lead generation.</div></div>
+      <div><label>Helpline / Lead Generation Number</label><input name="helpline_number" value="<?= htmlspecialchars($helplineNumber) ?>" placeholder="+91xxxxxxxxxx"><div class="hint">Shown on the homepage and demo page. Review pages show a sign-up link instead.</div></div>
       <div><label>Master API Key (Admin Only)</label><input name="master_api_key" value="<?= htmlspecialchars($masterApiKey) ?>" required></div>
       <div><label>Price per Review (credits)</label><input type="number" min="1" step="1" name="price_per_review" value="<?= (int)$pricePerReview ?>" required></div>
       <div><label>Sign-up Bonus Amount (credits)</label><input type="number" min="0" step="1" name="signup_bonus_amount" value="<?= (int)$signupBonusAmount ?>"><div style="font-size:.78rem;color:#475569;margin-top:4px">New businesses are auto-credited this amount on registration. Set to 0 to disable.</div></div>

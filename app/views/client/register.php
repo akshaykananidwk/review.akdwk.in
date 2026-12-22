@@ -21,6 +21,8 @@ $metaNoindex = false;
     .btn{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;font-weight:700;background:linear-gradient(90deg,var(--deepyellow),var(--gold));cursor:pointer}
     .facility{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:1px solid #e2e8f0;padding:10px;border-radius:10px;background:#f8fafc}
     .msg{margin:10px 0}.ok{background:#ecfdf5;border:1px solid #bbf7d0;padding:10px;border-radius:10px}.err{background:#fef2f2;border:1px solid #fecaca;padding:10px;border-radius:10px}
+    /* Room to scroll the Register button clear of the cookie notice. */
+    body:has(#akCookieBanner:not([hidden])){padding-bottom:280px}
     .qr{margin-top:10px;border:1px dashed #cbd5e1;padding:10px;border-radius:10px;background:#fffdf8}.qr img{max-width:220px;display:block;margin:8px auto}
   </style>
 </head>

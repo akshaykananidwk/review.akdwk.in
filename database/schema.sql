@@ -48,6 +48,7 @@ CREATE TABLE clients (
     google_place_id VARCHAR(255) NOT NULL,
     google_review_url TEXT NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
+    referred_by_client_id BIGINT UNSIGNED NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_clients_category FOREIGN KEY (category_id) REFERENCES business_categories(id) ON DELETE RESTRICT ON UPDATE CASCADE

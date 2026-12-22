@@ -10,6 +10,7 @@ require_once __DIR__ . '/../helpers/subscription_helper.php';
 require_once __DIR__ . '/../helpers/rate_limit_helper.php';
 require_once __DIR__ . '/../services/WalletService.php';
 require_once __DIR__ . '/../services/CustomerFeedbackService.php';
+require_once __DIR__ . '/../services/SignupSourceService.php';
 require_once __DIR__ . '/../services/Logger.php';
 
 /**
@@ -83,10 +84,10 @@ final class PublicReviewController
         $googleReviewUrl = 'https://search.google.com/local/writereview?placeid=' . urlencode($row['google_place_id']);
         $sessionUuid = $this->createUuidV4();
 
-        // Branding & lead-generation values for the public footer.
+        // Branding and the sign-up link for the public footer. The link
+        // names this business, so a sign-up through it can be traced back.
         $systemName = getSystemSetting($pdo, 'system_name', defined('APP_NAME') ? APP_NAME : 'Krishna Review System');
-        $helplineNumber = getSystemSetting($pdo, 'helpline_number', getSystemSetting($pdo, 'support_mobile', ''));
-        $helplineTel = preg_replace('/[^0-9+]/', '', $helplineNumber) ?? '';
+        $signupLink = SignupSourceService::linkFor((int)$row['client_id']);
 
         $ins = $pdo->prepare("
             INSERT INTO review_sessions (session_uuid, client_id, qr_code_id, flow_type, ip_address, user_agent, device_type, created_at)

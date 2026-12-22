@@ -45,7 +45,6 @@
       display:inline-flex;align-items:center;gap:6px;
     }
     .lead-footer .cta a:hover{filter:brightness(1.05)}
-    .lead-footer .cta .phone-icon{display:inline-block;font-size:1rem}
     @media (max-width:480px){
       .lead-footer .cta{font-size:.86rem}
       .lead-footer .cta a{padding:6px 12px;font-size:.86rem}
@@ -85,15 +84,11 @@
 
 <footer class="lead-footer" role="contentinfo">
   <div class="powered">Powered by <strong><?= htmlspecialchars((string)$systemName) ?></strong></div>
-  <?php if (!empty($helplineNumber) || !empty($helplineTel)): ?>
-    <div class="cta">
-      <span>Want this AI system for your business?</span>
-      <a href="tel:<?= htmlspecialchars($helplineTel !== '' ? $helplineTel : (string)$helplineNumber) ?>" aria-label="Call helpline">
-        <span class="phone-icon">&#9743;</span>
-        Call <?= htmlspecialchars((string)$helplineNumber) ?>
-      </a>
-    </div>
-  <?php endif; ?>
+  <div class="cta">
+    <span>Want this AI system for your business?</span>
+    <!-- New tab, so a customer in the middle of a review does not lose it. -->
+    <a href="<?= htmlspecialchars($signupLink) ?>" target="_blank" rel="noopener">Sign up here</a>
+  </div>
 </footer>
 
 <script>

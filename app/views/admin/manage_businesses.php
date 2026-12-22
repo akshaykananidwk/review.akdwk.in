@@ -60,7 +60,7 @@ require __DIR__ . '/partials/layout_head.php';
   <h3 style="margin:0 0 10px;color:var(--peacock)">Businesses</h3>
   <div style="overflow:auto">
     <table>
-      <thead><tr><th>ID</th><th>Business</th><th>Category</th><th>Engine</th><th>Wallet</th><th>Valid until</th><th>Access</th><th>Mobile</th><th>Status</th><th>Registered</th><th>Actions</th></tr></thead>
+      <thead><tr><th>ID</th><th>Business</th><th>Category</th><th>Engine</th><th>Wallet</th><th>Valid until</th><th>Access</th><th>Mobile</th><th>Status</th><th>Registered</th><th>Came from</th><th>Actions</th></tr></thead>
       <tbody>
         <?php foreach ($clients as $c): ?>
           <tr>
@@ -80,6 +80,18 @@ require __DIR__ . '/partials/layout_head.php';
             <td><?= htmlspecialchars((string)$c['mobile']) ?></td>
             <td><span class="status <?= (int)$c['is_active'] === 1 ? 'active':'suspended' ?>"><?= (int)$c['is_active'] === 1 ? 'Active':'Suspended' ?></span></td>
             <td><?= htmlspecialchars((string)$c['created_at']) ?></td>
+            <td>
+              <?php $sourceId = $signupSources[(int)$c['id']] ?? null; ?>
+              <?php if ($sourceId !== null): ?>
+                <strong><?= htmlspecialchars((string)($businessNames[$sourceId] ?? 'Deleted business')) ?></strong><br><small>ID <?= $sourceId ?></small>
+              <?php else: ?>
+                —
+              <?php endif; ?>
+              <?php $broughtIn = $signupCounts[(int)$c['id']] ?? 0; ?>
+              <?php if ($broughtIn > 0): ?>
+                <br><span class="status active">Brought <?= $broughtIn ?> sign-up<?= $broughtIn === 1 ? '' : 's' ?></span>
+              <?php endif; ?>
+            </td>
             <td>
               <div class="actions">
                 <button type="button" class="btn btn-edit"

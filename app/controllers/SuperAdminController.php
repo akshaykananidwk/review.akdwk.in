@@ -11,6 +11,7 @@ require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../services/WhatsAppService.php';
 require_once __DIR__ . '/../services/WalletService.php';
 require_once __DIR__ . '/../services/AiReviewService.php';
+require_once __DIR__ . '/../services/SignupSourceService.php';
 require_once __DIR__ . '/../helpers/whatsapp_notify_helper.php';
 require_once __DIR__ . '/../helpers/subscription_helper.php';
 
@@ -257,6 +258,12 @@ final class SuperAdminController
             ORDER BY c.created_at DESC
         ")->fetchAll();
         }
+
+        // Kept out of the query above: its fallback drops other columns,
+        // and the edit form would then save those as blank.
+        $signupSources = (new SignupSourceService($pdo))->all();
+        $signupCounts = array_count_values($signupSources);
+        $businessNames = array_column($clients, 'business_name', 'id');
 
         require __DIR__ . '/../views/admin/manage_businesses.php';
     }
