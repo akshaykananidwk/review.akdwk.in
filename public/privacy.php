@@ -147,7 +147,7 @@ ob_start();
   <thead><tr><th>Service</th><th>What reaches them</th><th>What for</th></tr></thead>
   <tbody>
     <tr><td>Razorpay</td><td>Name, email, mobile, amount</td><td>Taking the payment</td></tr>
-    <tr><td>Google (Gemini AI)</td><td>Business name, city, category and facilities; and, only when a customer taps the spelling check, the review text they typed — never their name or mobile number</td><td>Writing the sample review text and correcting spelling</td></tr>
+    <tr><td>Google (Gemini AI)</td><td>Business name, city, category and facilities; and, only when a customer taps the spelling check, the review text they typed — never their name or mobile number</td><td>Writing the suggested review text and correcting spelling</td></tr>
     <tr><td>WhatsApp message gateway</td><td>Mobile number and the message</td><td>Sending alerts and receipts</td></tr>
     <tr><td>Google Analytics</td><td>Anonymised page-view data</td><td>Only if you accept analytics cookies</td></tr>
     <tr><td>Our hosting provider</td><td>Everything stored, as part of hosting</td><td>Running the service</td></tr>

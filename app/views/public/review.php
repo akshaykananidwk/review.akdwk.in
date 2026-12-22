@@ -20,12 +20,8 @@
     #fbText{min-height:110px} #reviewText{min-height:150px;font-size:16px}
     .btn:disabled{opacity:.6;cursor:default}
     .btn-alt{background:#fff;border:1.5px solid var(--peacock);color:var(--peacock)}
-    .btn-link{display:block;text-align:center;text-decoration:none;font-size:13.3333px}
-    .choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    .choice .btn{display:flex;align-items:center;justify-content:center;text-align:center;min-height:56px;margin-top:0}
     .row{display:flex;flex-wrap:wrap;gap:0 10px}.row .btn{flex:1 1 180px}
     .hint{margin:6px 0 0;color:#475569;font-size:.92rem;line-height:1.45}
-    @media (max-width:420px){.choice{grid-template-columns:1fr}}
 
     /* ---------- Sticky Lead-Generation Footer ---------- */
     .lead-footer{
@@ -64,14 +60,6 @@
   <div class="stars"><?php for($i=1;$i<=5;$i++): ?><button class="star" data-rating="<?= $i ?>">&#9733;</button><?php endfor; ?></div>
   <p id="lbl" style="text-align:center;color:#475569">Tap a star to continue</p>
 
-  <div id="choiceBox" class="box">
-    <h3 style="margin:0 0 10px;color:#0b1f4d">Where would you like to share this?</h3>
-    <div class="choice">
-      <button class="btn btn-alt" type="button" id="tellOwnerBtn">Tell the owner privately</button>
-      <a class="btn btn-alt btn-link" id="lowGoogleLink" href="<?= htmlspecialchars($googleReviewUrl) ?>">Write on Google</a>
-    </div>
-  </div>
-
   <div id="feedbackBox" class="box">
     <h3 style="margin:0;color:#0b1f4d">Help us improve</h3>
     <label for="fbName">Name (optional)</label><input id="fbName" name="fbName" type="text" maxlength="120" autocomplete="name">
@@ -81,16 +69,14 @@
   </div>
 
   <div id="positiveBox" class="box">
-    <h3 style="margin:0;color:#0b1f4d"><label for="reviewText" style="margin:0">Write your review</label></h3>
-    <p class="hint">A few words are enough, in any language. You can change the text until you are happy with it.</p>
-    <textarea id="reviewText" name="reviewText" maxlength="1500" placeholder="What was good? What could be better?" style="margin-top:8px"></textarea>
+    <h3 style="margin:0;color:#0b1f4d"><label for="reviewText" style="margin:0">Your ready review text</label></h3>
+    <textarea id="reviewText" name="reviewText" maxlength="1500" placeholder="Please share your experience in your own words." style="margin-top:8px"></textarea>
+    <p class="hint">You can change this text before posting.</p>
     <div class="row">
       <button class="btn btn-alt" type="button" id="polishBtn" hidden>Fix my spelling</button>
-      <button class="btn btn-alt" type="button" id="readyBtn" hidden>Show a sample text</button>
       <button class="btn btn-alt" type="button" id="undoBtn" hidden>Undo</button>
     </div>
-    <p class="hint" id="sampleHint" hidden>This is only a sample. Please change it so that it says what you really experienced.</p>
-    <button class="btn" id="copyPostBtn">Continue to Google</button>
+    <button class="btn" id="copyPostBtn">Copy & Post on Google</button>
   </div>
 
   <div id="ok" class="ok"></div>
@@ -112,10 +98,10 @@
 
 <script>
 const sessionUuid=<?= json_encode($sessionUuid) ?>,csrfToken=<?= json_encode($csrfToken) ?>,fallbackGoogleUrl=<?= json_encode($googleReviewUrl) ?>;
-let selectedRating=0,googleUrl=fallbackGoogleUrl,sampleText='',undoText=null,busy=false,copyWarned=false;
+let selectedRating=0,googleUrl=fallbackGoogleUrl,readyText='',undoText=null,busy=false,copyWarned=false;
 const q=(s)=>document.querySelector(s),qa=(s)=>document.querySelectorAll(s);
-const choiceBox=q('#choiceBox'),fbBox=q('#feedbackBox'),posBox=q('#positiveBox'),ok=q('#ok'),err=q('#err');
-const reviewText=q('#reviewText'),polishBtn=q('#polishBtn'),readyBtn=q('#readyBtn'),undoBtn=q('#undoBtn'),postBtn=q('#copyPostBtn'),sampleHint=q('#sampleHint');
+const fbBox=q('#feedbackBox'),posBox=q('#positiveBox'),ok=q('#ok'),err=q('#err');
+const reviewText=q('#reviewText'),polishBtn=q('#polishBtn'),undoBtn=q('#undoBtn'),postBtn=q('#copyPostBtn');
 function show(el,on){el.classList.toggle('show',on);}
 function showOk(m){ok.textContent=m;ok.style.display='block';err.style.display='none';}
 function showErr(m){err.textContent=m;err.style.display='block';ok.style.display='none';}
@@ -140,13 +126,14 @@ function track(data){
 function setStars(r){qa('.star').forEach(b=>b.classList.toggle('active',Number(b.dataset.rating)<=r));}
 function refreshEditor(){
   const typed=reviewText.value.trim()!=='';
-  polishBtn.hidden=!typed;
-  readyBtn.hidden=typed||sampleText==='';
+  // Nothing to correct until the customer has changed the ready text.
+  polishBtn.hidden=!typed||reviewText.value.trim()===readyText;
   undoBtn.hidden=undoText===null;
-  sampleHint.hidden=!typed||reviewText.value.trim()!==sampleText;
   postBtn.textContent=typed?'Copy & Post on Google':'Continue to Google';
-  [polishBtn,readyBtn,undoBtn,postBtn].forEach(b=>{b.disabled=busy;});
+  [polishBtn,undoBtn,postBtn].forEach(b=>{b.disabled=busy;});
   reviewText.readOnly=busy;
+  // Grow with the text so all of it is visible without scrolling the box.
+  reviewText.style.height='auto';reviewText.style.height=(reviewText.scrollHeight+4)+'px';
 }
 function replaceText(t){undoText=reviewText.value;reviewText.value=t;refreshEditor();}
 
@@ -154,21 +141,15 @@ qa('.star').forEach(btn=>btn.addEventListener('click',async()=>{
   try{
     const r=Number(btn.dataset.rating);selectedRating=r;setStars(r);clearMsg();q('#lbl').textContent=`You selected ${r} star${r>1?'s':''}`;
     const res=await post({action:'rate',session_uuid:sessionUuid,rating:r}); if(!res.ok){showErr(res.message||'Failed');return;}
-    if(res.path==='feedback'){
-      show(posBox,false);
-      if(res.google_review_url){
-        q('#lowGoogleLink').href=res.google_review_url;
-        show(choiceBox,true);show(fbBox,false);
-      }else{show(choiceBox,false);show(fbBox,true);}
-      return;
-    }
-    show(choiceBox,false);show(fbBox,false);
+    if(res.path==='feedback'){show(fbBox,true);show(posBox,false);return;}
+    show(fbBox,false);
     const p=await post({action:'get_positive_review',session_uuid:sessionUuid});
     if(!p.ok){showErr(p.message||'No review ready');return;}
-    // The ready text is only a sample behind a button: the customer's own
-    // words come first. When none is available the button never appears.
-    googleUrl=p.google_review_url;sampleText=(p.review_text||'').trim();
-    busy=false;refreshEditor();show(posBox,true);
+    // The ready text appears by itself; the customer can edit it. When the
+    // buffer is empty the box is blank and they write their own.
+    googleUrl=p.google_review_url;readyText=(p.review_text||'').trim();
+    reviewText.value=readyText;undoText=null;busy=false;show(posBox,true);refreshEditor();
+    showOk(readyText?'Review text is ready.':(p.message||'Please share your experience in your own words on Google.'));
     // The review is now allocated to this session. Lock the stars so a
     // stray tap cannot downgrade a delivered review (which would force a
     // refund and waste the buffered text).
@@ -177,9 +158,6 @@ qa('.star').forEach(btn=>btn.addEventListener('click',async()=>{
     showErr((e&&e.message)?e.message:'Unable to load review. Please try again.');
   }
 }));
-
-q('#tellOwnerBtn').addEventListener('click',()=>{show(fbBox,true);q('#fbText').focus();});
-q('#lowGoogleLink').addEventListener('click',()=>track({action:'google_choice',session_uuid:sessionUuid}));
 
 q('#submitFeedbackBtn').addEventListener('click',async()=>{
   const b=q('#submitFeedbackBtn');
@@ -190,16 +168,14 @@ q('#submitFeedbackBtn').addEventListener('click',async()=>{
     const r=await post({action:'submit_feedback',session_uuid:sessionUuid,name:q('#fbName').value.trim(),mobile:q('#fbMobile').value.trim(),feedback_text:q('#fbText').value.trim()});
     if(!r.ok){showErr(r.message||'Could not submit.');return;}
     showOk(r.message||'Thank you for your feedback.');
-    // One message per visit, so the form goes away once it is sent. The
-    // Google choice stays on screen.
-    show(fbBox,false);q('#tellOwnerBtn').disabled=true;q('#tellOwnerBtn').textContent='Sent to the owner';
+    // One message per visit, so the form goes away once it is sent.
+    show(fbBox,false);
   }catch(e){
     showErr((e&&e.message)?e.message:'Could not submit feedback.');
   }finally{b.disabled=false;}
 });
 
 reviewText.addEventListener('input',()=>{undoText=null;refreshEditor();});
-readyBtn.addEventListener('click',()=>{clearMsg();replaceText(sampleText);});
 undoBtn.addEventListener('click',()=>{clearMsg();reviewText.value=undoText;undoText=null;refreshEditor();});
 polishBtn.addEventListener('click',async()=>{
   const t=reviewText.value.trim();if(!t||busy)return;

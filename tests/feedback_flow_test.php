@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * The customer's choice of where to write, and what happens to what they
- * write: private feedback, the owner's alert, and the editable review.
+ * What happens to what the customer writes: private feedback, the
+ * owner's alert, and the editable review text.
  */
 
 $controller = TestRunner::source('app/controllers/PublicReviewController.php');
@@ -12,32 +12,22 @@ $ai = TestRunner::source('app/services/AiReviewService.php');
 $service = TestRunner::source('app/services/CustomerFeedbackService.php');
 
 // ---------------------------------------------------------------------
-// Google is offered to every customer
+// The owner's chosen routing: 1-3 stars write to the business, 4-5 stars
+// get the ready text without having to ask for it
 // ---------------------------------------------------------------------
-$rating = TestRunner::between($controller, 'public function handleRatingAjax', 'public function recordGoogleChoiceAjax');
-TestRunner::ok('a low rating is offered Google too', str_contains($rating, "'path' => 'feedback', 'google_review_url' => \$googleUrl"));
+$rating = TestRunner::between($controller, 'public function handleRatingAjax', 'public function polishReviewAjax');
 TestRunner::ok(
-    'an empty wallet withholds Google from low ratings as well',
-    str_contains($rating, "\$session['wallet_balance'] >= \$this->getPricePerReview(\$pdo)"),
-    'otherwise a business without credits would collect only its complaints'
+    'a low rating goes to the private form only',
+    str_contains($rating, "'path' => \$rating <= 3 ? 'feedback' : 'positive'") && !str_contains($rating, 'google_review_url')
 );
-$choice = TestRunner::between($controller, 'public function recordGoogleChoiceAjax', 'public function polishReviewAjax');
-TestRunner::ok('a low-rating Google visit is never billed', $choice !== '' && !preg_match('/debit|allocateAndBill|billFallback/', $choice));
 TestRunner::ok(
-    'both choices are styled the same',
-    str_contains($view, '<button class="btn btn-alt" type="button" id="tellOwnerBtn">')
-        && str_contains($view, '<a class="btn btn-alt btn-link" id="lowGoogleLink"'),
-    'steering an unhappy customer away from Google is what the policy forbids'
+    'the ready text fills in by itself',
+    str_contains($view, 'reviewText.value=readyText;') && !str_contains($view, 'Show a sample text'),
+    'the customer must not need an extra tap'
 );
-foreach (['public/index.php', 'public/demo.php', 'public/terms.php'] as $page) {
-    TestRunner::ok(
-        basename($page) . ' no longer advertises hiding low ratings',
-        !preg_match('/only goes up|never pushed to Google|never reaches Google|smart.gating/i', TestRunner::source($page))
-    );
-}
 
 // ---------------------------------------------------------------------
-// The customer's own words
+// The editable review text
 // ---------------------------------------------------------------------
 TestRunner::ok('the review text can be edited', str_contains($view, '<textarea id="reviewText"'));
 TestRunner::ok('what is copied is the edited text', str_contains($view, 'const t=reviewText.value.trim();'));

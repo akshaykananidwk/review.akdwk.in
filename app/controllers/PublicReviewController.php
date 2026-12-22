@@ -120,13 +120,7 @@ final class PublicReviewController
             return;
         }
 
-        $s = $pdo->prepare("
-            SELECT rs.id, c.google_place_id, c.wallet_balance
-            FROM review_sessions rs
-            INNER JOIN clients c ON c.id = rs.client_id
-            WHERE rs.session_uuid = :u
-            LIMIT 1
-        ");
+        $s = $pdo->prepare("SELECT id FROM review_sessions WHERE session_uuid = :u LIMIT 1");
         $s->execute([':u' => $sessionUuid]);
         $session = $s->fetch();
         if (!$session) {
@@ -146,44 +140,7 @@ final class PublicReviewController
         $u = $pdo->prepare("UPDATE review_sessions SET customer_rating = :r, flow_type = :f, rating_submitted_at = NOW() WHERE id = :id");
         $u->execute([':r' => $rating, ':f' => $flowType, ':id' => (int)$session['id']]);
 
-        if ($rating > 3) {
-            echo json_encode(['ok' => true, 'path' => 'positive']);
-            return;
-        }
-
-        // Google does not allow asking only happy customers for a review,
-        // so a low rating is offered Google as well, beside the private
-        // form. It is not billed. When the wallet is too low to serve a
-        // 4-5 star customer the button is withheld here too: otherwise a
-        // business that ran out of credits would collect only its
-        // complaints on Google.
-        $googleUrl = (int)$session['wallet_balance'] >= $this->getPricePerReview($pdo)
-            ? $this->googleReviewUrl((string)$session['google_place_id'])
-            : null;
-        echo json_encode(['ok' => true, 'path' => 'feedback', 'google_review_url' => $googleUrl]);
-    }
-
-    /**
-     * Note that a 1-3 star customer chose to write on Google. Tracking
-     * only: no charge, and the page follows the link whatever happens here.
-     */
-    public function recordGoogleChoiceAjax(): void
-    {
-        header('Content-Type: application/json');
-        $sessionUuid = trim($_POST['session_uuid'] ?? '');
-        if ($sessionUuid === '') {
-            echo json_encode(['ok' => false, 'message' => 'Invalid request.']);
-            return;
-        }
-        if (!$this->enforcePublicRateLimit('review_complete', $sessionUuid, 10, 300)) {
-            return;
-        }
-        getPDO()->prepare("
-            UPDATE review_sessions
-            SET redirected_to_google = 1, completed_at = COALESCE(completed_at, NOW())
-            WHERE session_uuid = :u AND customer_rating BETWEEN 1 AND 3
-        ")->execute([':u' => $sessionUuid]);
-        echo json_encode(['ok' => true]);
+        echo json_encode(['ok' => true, 'path' => $rating <= 3 ? 'feedback' : 'positive']);
     }
 
     /**
