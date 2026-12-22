@@ -104,3 +104,46 @@ function landingCountersLive(PDO $pdo): array
 
     return $out;
 }
+
+/**
+ * The homepage counters, in display order. `setting` holds the smallest
+ * value worth showing; below it the counter is left off the page.
+ */
+const LANDING_COUNTERS = [
+    'today' => ['label' => '5-Star Reviews Generated Today', 'setting' => 'landing_counter_min_today'],
+    'total' => ['label' => 'Total Google Reviews Driven', 'setting' => 'landing_counter_min_total'],
+    'businesses' => ['label' => 'Active Local Businesses', 'setting' => 'landing_counter_min_businesses'],
+];
+
+/** Never below 1: a counter reading zero says nothing good. */
+function landingCounterMinimum(PDO $pdo, string $key): int
+{
+    return max(1, (int)getSystemSetting($pdo, LANDING_COUNTERS[$key]['setting'], '1'));
+}
+
+/**
+ * @param array<string, int> $counters from landingCounters()
+ * @return array<string, array{value:int, label:string}>
+ */
+function landingVisibleCounters(PDO $pdo, array $counters): array
+{
+    $visible = [];
+    foreach (LANDING_COUNTERS as $key => $counter) {
+        $value = (int)($counters[$key] ?? 0);
+        if ($value >= landingCounterMinimum($pdo, $key)) {
+            $visible[$key] = ['value' => $value, 'label' => $counter['label']];
+        }
+    }
+    return $visible;
+}
+
+/** 1234567 as 12,34,567, without needing the intl extension. */
+function indianNumber(int $number): string
+{
+    $digits = (string)max(0, $number);
+    $head = substr($digits, 0, -3);
+    if ($head === '') {
+        return $digits;
+    }
+    return preg_replace('/\B(?=(\d{2})+$)/', ',', $head) . ',' . substr($digits, -3);
+}

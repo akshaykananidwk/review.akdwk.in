@@ -94,6 +94,16 @@ function extendClientSubscriptionByDays(PDO $pdo, int $clientId, int $planId, in
     return $newEnd;
 }
 
+/** The per-pack "Show on website" switch arrives with the 2026_12_23 migration. */
+function paymentPlansHaveWebsiteSwitch(PDO $pdo): bool
+{
+    try {
+        return (bool)$pdo->query("SHOW COLUMNS FROM payment_plans LIKE 'show_on_website'")->fetch();
+    } catch (Throwable) {
+        return false;
+    }
+}
+
 function paymentPlansHaveDurationDays(PDO $pdo): bool
 {
     try {

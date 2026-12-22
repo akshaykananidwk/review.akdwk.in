@@ -37,6 +37,7 @@ $clientMenu = [
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title><?= htmlspecialchars((string)$pageTitle) ?></title>
+  <?php if (!empty($withAnalytics)) { require __DIR__ . '/../../partials/analytics_head.php'; } ?>
   <style>
     :root{--peacock:#005f8f;--peacock-dark:#004367;--deepyellow:#f4b400;--gold:#d4af37;--muted:#475569;--bg:#f7f8fc}
     *{box-sizing:border-box}

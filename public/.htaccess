@@ -20,6 +20,13 @@ Options -Indexes
 </IfModule>
 
 # ---------------------------------------------------------------------
+# /sitemap.xml is where search engines look; PHP builds it
+# ---------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+  RewriteRule ^sitemap\.xml$ sitemap.php [L]
+</IfModule>
+
+# ---------------------------------------------------------------------
 # Security headers
 # ---------------------------------------------------------------------
 <IfModule mod_headers.c>

@@ -33,7 +33,6 @@ try {
 
 $operator = $company !== '' ? $company : $systemName;
 $e = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES);
-$incomplete = ($company === '' || $email === '' || $address === '');
 
 $legalTitle = 'Terms & Conditions';
 $legalSubtitle = 'The agreement between ' . $operator . ' and the businesses that use this service.';
@@ -43,14 +42,6 @@ $metaCanonical = APP_URL . '/terms.php';
 
 ob_start();
 ?>
-<?php if ($incomplete): ?>
-  <div class="note">
-    <strong>Action needed before launch:</strong> the legal entity name, contact email and
-    registered address are not yet filled in. Set them in
-    <em>Admin &rarr; Global Settings &rarr; Legal &amp; Company Details</em>.
-  </div>
-<?php endif; ?>
-
 <div class="toc">
   <strong>On this page</strong>
   <ul>

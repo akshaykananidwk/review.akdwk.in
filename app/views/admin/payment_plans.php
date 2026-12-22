@@ -40,6 +40,11 @@ require __DIR__ . '/partials/layout_head.php';
       <div><label>Status</label>
         <select name="is_active"><option value="1">Active</option><option value="0">Inactive</option></select>
       </div>
+      <?php if ($plansOnWebsite !== null): ?>
+      <div><label>Show on website</label>
+        <select name="show_on_website"><option value="1">Yes</option><option value="0">No, client panel only</option></select>
+      </div>
+      <?php endif; ?>
       <div style="grid-column:1/-1"><label>Description</label><input name="description" placeholder="Best for trying the system"></div>
       <div><label><input type="checkbox" name="is_popular" value="1" style="width:auto;margin-right:6px"> Mark as Most Popular</label></div>
     </div>
@@ -56,11 +61,12 @@ require __DIR__ . '/partials/layout_head.php';
       <table>
         <thead>
           <tr>
-            <th>#</th><th>Name</th><th>Price</th><th>Validity</th><th>Credits</th><th>Bonus</th><th>Sort</th><th>Status</th><th>Actions</th>
+            <th>#</th><th>Name</th><th>Price</th><th>Validity</th><th>Credits</th><th>Bonus</th><th>Sort</th><th>Status</th><?php if ($plansOnWebsite !== null): ?><th>Website</th><?php endif; ?><th>Actions</th>
           </tr>
         </thead>
         <tbody>
           <?php foreach ($plans as $p): ?>
+            <?php $onWebsite = (int)($plansOnWebsite[$p['id']] ?? 1) === 1; ?>
             <tr>
               <td><?= (int)$p['id'] ?></td>
               <td>
@@ -74,6 +80,9 @@ require __DIR__ . '/partials/layout_head.php';
               <td><?= (int)$p['bonus_credits'] ?></td>
               <td><?= (int)$p['sort_order'] ?></td>
               <td><?= (int)$p['is_active'] === 1 ? '<span class="pill-on">ACTIVE</span>' : '<span class="pill-off">OFF</span>' ?></td>
+              <?php if ($plansOnWebsite !== null): ?>
+              <td><?= $onWebsite ? '<span class="pill-on">SHOWN</span>' : '<span class="pill-off">HIDDEN</span>' ?></td>
+              <?php endif; ?>
               <td>
                 <details>
                   <summary>Edit</summary>
@@ -94,6 +103,14 @@ require __DIR__ . '/partials/layout_head.php';
                           <option value="0" <?= (int)$p['is_active'] === 0 ? 'selected' : '' ?>>Inactive</option>
                         </select>
                       </div>
+                      <?php if ($plansOnWebsite !== null): ?>
+                      <div><label>Show on website</label>
+                        <select name="show_on_website">
+                          <option value="1" <?= $onWebsite ? 'selected' : '' ?>>Yes</option>
+                          <option value="0" <?= $onWebsite ? '' : 'selected' ?>>No, client panel only</option>
+                        </select>
+                      </div>
+                      <?php endif; ?>
                       <div style="grid-column:1/-1"><label>Description</label><input name="description" value="<?= htmlspecialchars((string)($p['description'] ?? '')) ?>"></div>
                       <div><label><input type="checkbox" name="is_popular" value="1" style="width:auto;margin-right:6px" <?= (int)$p['is_popular'] === 1 ? 'checked' : '' ?>> Most Popular</label></div>
                     </div>
@@ -108,6 +125,15 @@ require __DIR__ . '/partials/layout_head.php';
                   <input type="hidden" name="plan_id" value="<?= (int)$p['id'] ?>">
                   <button type="submit" class="btn btn-toggle"><?= (int)$p['is_active'] === 1 ? 'Deactivate' : 'Activate' ?></button>
                 </form>
+                <?php if ($plansOnWebsite !== null): ?>
+                <form method="post" style="display:inline-block;margin-top:6px">
+      <?= csrfField() ?>
+                  <input type="hidden" name="action" value="toggle_plan_website">
+                  <input type="hidden" name="plan_id" value="<?= (int)$p['id'] ?>">
+                  <input type="hidden" name="show_on_website" value="<?= $onWebsite ? '0' : '1' ?>">
+                  <button type="submit" class="btn btn-toggle"><?= $onWebsite ? 'Hide from website' : 'Show on website' ?></button>
+                </form>
+                <?php endif; ?>
                 <form method="post" style="display:inline-block;margin-top:6px" onsubmit="return confirm('Delete this plan permanently? This will not refund any past payments.')">
       <?= csrfField() ?>
                   <input type="hidden" name="action" value="delete_plan">
@@ -127,6 +153,7 @@ require __DIR__ . '/partials/layout_head.php';
   <h3 style="margin:0 0 10px;color:var(--peacock)">How It Works</h3>
   <ol style="color:#475569;line-height:1.7;margin:0 0 0 18px;padding:0">
     <li>Plans you create here appear on the client <strong>Recharge Wallet</strong> page (no separate subscription menu).</li>
+    <li>Active plans also appear in the homepage pricing. <strong>Hide from website</strong> keeps a plan off the homepage only; <strong>Deactivate</strong> stops clients buying it too.</li>
     <li>The client picks a plan and pays via Razorpay (UPI, Cards, NetBanking, Wallets).</li>
     <li>On successful payment: wallet gets <code>credits + bonus_credits</code> and validity extends by <code>duration_days</code> (stacked if already active).</li>
     <li>An invoice is automatically sent to the client's WhatsApp number.</li>

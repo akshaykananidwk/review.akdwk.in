@@ -10,6 +10,8 @@ $accessActive = $validUntil !== '' && strcmp($validUntil, date('Y-m-d')) >= 0;
 // This page explains the expiry in context, with the plans to fix it
 // right below. The layout's generic notice would just repeat it.
 $suppressPlanNotice = true;
+// The one panel page Analytics runs on: a paid pack is a key event.
+$withAnalytics = true;
 require __DIR__ . '/partials/layout_head.php';
 ?>
 <style>
@@ -154,6 +156,7 @@ require __DIR__ . '/partials/layout_head.php';
 
 <?php if ($razorpayConfigured): ?>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<?php require __DIR__ . '/../partials/track_event.php'; ?>
 <script>
 (function(){
   const csrf = <?= json_encode($csrfToken) ?>;
@@ -211,6 +214,13 @@ require __DIR__ . '/partials/layout_head.php';
               const vdata = await vr.json();
               if (vdata.ok) {
                 showToast(vdata.message || 'Payment successful!', 'success');
+                const paid = data.amount / 100;
+                trackEvent('purchase', {
+                  transaction_id: data.order_id,
+                  value: paid,
+                  currency: data.currency,
+                  items: [{ item_id: 'recharge-' + planId, item_name: planName, price: paid, quantity: 1 }]
+                });
                 setTimeout(function(){ window.location.reload(); }, 1500);
               } else {
                 showToast('Verification failed: ' + (vdata.message || 'Unknown error'), 'error');

@@ -14,6 +14,7 @@ require_once __DIR__ . '/../services/AiReviewService.php';
 require_once __DIR__ . '/../services/SignupSourceService.php';
 require_once __DIR__ . '/../helpers/whatsapp_notify_helper.php';
 require_once __DIR__ . '/../helpers/subscription_helper.php';
+require_once __DIR__ . '/../helpers/landing_cache_helper.php';
 
 final class SuperAdminController
 {
@@ -1175,7 +1176,6 @@ final class SuperAdminController
                 $headline    = trim((string)($_POST['landing_hero_headline'] ?? ''));
                 $subheadline = trim((string)($_POST['landing_hero_subheadline'] ?? ''));
                 $videoUrl    = trim((string)($_POST['landing_hero_video_url'] ?? ''));
-                $offset      = (int)($_POST['landing_live_counter_offset'] ?? 0);
                 $demoToken   = trim((string)($_POST['landing_demo_qr_token'] ?? ''));
                 $showPricing = (int)(($_POST['landing_show_pricing'] ?? '0') === '1' ? 1 : 0);
 
@@ -1197,7 +1197,11 @@ final class SuperAdminController
                 upsertSystemSetting($pdo, 'landing_hero_headline',       $headline,    'string', $adminId);
                 upsertSystemSetting($pdo, 'landing_hero_subheadline',    $subheadline, 'string', $adminId);
                 upsertSystemSetting($pdo, 'landing_hero_video_url',      $videoUrl,    'string', $adminId);
-                upsertSystemSetting($pdo, 'landing_live_counter_offset', (string)$offset, 'int', $adminId);
+                foreach (LANDING_COUNTERS as $counter) {
+                    if (isset($_POST[$counter['setting']])) {
+                        upsertSystemSetting($pdo, $counter['setting'], (string)max(1, (int)$_POST[$counter['setting']]), 'int', $adminId);
+                    }
+                }
                 upsertSystemSetting($pdo, 'landing_demo_qr_token',       $demoToken,   'string', $adminId);
                 upsertSystemSetting($pdo, 'landing_show_pricing',        (string)$showPricing, 'bool', $adminId);
                 upsertSystemSetting($pdo, 'landing_testimonials',        json_encode($clean, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'json', $adminId);
@@ -1342,7 +1346,11 @@ final class SuperAdminController
         $landingHeadline    = getSystemSetting($pdo, 'landing_hero_headline', 'Get More 5-Star Google Reviews — Automatically.');
         $landingSubheadline = getSystemSetting($pdo, 'landing_hero_subheadline', '');
         $landingVideoUrl    = getSystemSetting($pdo, 'landing_hero_video_url', '');
-        $landingCounterOffset = (int)getSystemSetting($pdo, 'landing_live_counter_offset', '0');
+        $landingCounterValues = landingCounters($pdo);
+        $landingCounterMinimums = [];
+        foreach (array_keys(LANDING_COUNTERS) as $counterKey) {
+            $landingCounterMinimums[$counterKey] = landingCounterMinimum($pdo, $counterKey);
+        }
         $landingDemoToken   = getSystemSetting($pdo, 'landing_demo_qr_token', '');
         $landingShowPricing = (int)getSystemSetting($pdo, 'landing_show_pricing', '1') === 1;
         $landingTestimonialsRaw = getSystemSetting($pdo, 'landing_testimonials', '[]');
@@ -1380,6 +1388,8 @@ final class SuperAdminController
                 $isActive     = (int)(($_POST['is_active']  ?? '0') === '1' ? 1 : 0);
                 $sortOrder    = (int)($_POST['sort_order'] ?? 0);
                 $hasValidityCol = paymentPlansHaveDurationDays($pdo);
+                // Null when the form did not carry the switch: leave it alone.
+                $showOnWebsite = isset($_POST['show_on_website']) ? ($_POST['show_on_website'] === '1') : null;
 
                 if ($name === '' || $priceInr <= 0 || $credits <= 0) {
                     $error = 'Name, price and credits are required.';
@@ -1410,7 +1420,11 @@ final class SuperAdminController
                             ':pop' => $isPopular, ':active' => $isActive, ':sort' => $sortOrder,
                         ]);
                     }
-                    logAdminActivity($pdo, $adminId, 'CREATE_PAYMENT_PLAN', 'payment_plans', (int)$pdo->lastInsertId(), 'Created plan ' . $name);
+                    $newPlanId = (int)$pdo->lastInsertId();
+                    if ($showOnWebsite !== null) {
+                        $this->setPlanOnWebsite($pdo, $newPlanId, $showOnWebsite);
+                    }
+                    logAdminActivity($pdo, $adminId, 'CREATE_PAYMENT_PLAN', 'payment_plans', $newPlanId, 'Created plan ' . $name);
                     $flash = 'Plan created successfully.';
                 } else {
                     if ($hasValidityCol) {
@@ -1443,6 +1457,9 @@ final class SuperAdminController
                             ':id' => $planId,
                         ]);
                     }
+                    if ($showOnWebsite !== null) {
+                        $this->setPlanOnWebsite($pdo, $planId, $showOnWebsite);
+                    }
                     logAdminActivity($pdo, $adminId, 'UPDATE_PAYMENT_PLAN', 'payment_plans', $planId, 'Updated plan ' . $name);
                     $flash = 'Plan updated successfully.';
                 }
@@ -1459,6 +1476,15 @@ final class SuperAdminController
                         ->execute([':s' => $newStatus, ':id' => $planId]);
                     logAdminActivity($pdo, $adminId, 'TOGGLE_PAYMENT_PLAN', 'payment_plans', $planId, "Set is_active={$newStatus}");
                     $flash = $newStatus === 1 ? 'Plan activated.' : 'Plan deactivated.';
+                }
+            }
+
+            if ($action === 'toggle_plan_website') {
+                $planId = (int)($_POST['plan_id'] ?? 0);
+                $show = (string)($_POST['show_on_website'] ?? '') === '1';
+                if ($planId > 0 && $this->setPlanOnWebsite($pdo, $planId, $show)) {
+                    logAdminActivity($pdo, $adminId, 'TOGGLE_PAYMENT_PLAN_WEBSITE', 'payment_plans', $planId, 'Set show_on_website=' . ($show ? '1' : '0'));
+                    $flash = $show ? 'The plan is now shown on the website.' : 'The plan is hidden from the website. Clients can still buy it from their Recharge page.';
                 }
             }
 
@@ -1491,12 +1517,26 @@ final class SuperAdminController
             : "SELECT id, name, description, price_inr, credits, bonus_credits, 30 AS duration_days, is_popular, is_active, sort_order, created_at
                FROM payment_plans ORDER BY sort_order ASC, price_inr ASC"
         )->fetchAll();
+        // plan id => 1/0, or null until the switch's migration has run.
+        $plansOnWebsite = paymentPlansHaveWebsiteSwitch($pdo)
+            ? $pdo->query('SELECT id, show_on_website FROM payment_plans')->fetchAll(PDO::FETCH_KEY_PAIR)
+            : null;
 
         $totalPaid    = (int)$pdo->query("SELECT COALESCE(SUM(amount_inr),0) s FROM payment_transactions WHERE status = 'paid'")->fetch()['s'];
         $countPaid    = (int)$pdo->query("SELECT COUNT(*) c FROM payment_transactions WHERE status = 'paid'")->fetch()['c'];
         $countAttempts = (int)$pdo->query("SELECT COUNT(*) c FROM payment_transactions")->fetch()['c'];
 
         require __DIR__ . '/../views/admin/payment_plans.php';
+    }
+
+    private function setPlanOnWebsite(PDO $pdo, int $planId, bool $show): bool
+    {
+        if (!paymentPlansHaveWebsiteSwitch($pdo)) {
+            return false;
+        }
+        $pdo->prepare('UPDATE payment_plans SET show_on_website = :s, updated_at = NOW() WHERE id = :id')
+            ->execute([':s' => $show ? 1 : 0, ':id' => $planId]);
+        return true;
     }
 
     /** @deprecated Subscription plans merged into Recharge Plans (validity days). */

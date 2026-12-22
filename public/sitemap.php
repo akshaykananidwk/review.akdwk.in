@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 /**
  * XML sitemap for search engines.
- * Referenced from robots.txt (Sitemap: .../sitemap.php) and can also be
- * submitted directly in Google Search Console. Only public marketing
+ * Served as /sitemap.xml, which robots.txt names; the rewrite is in
+ * .htaccess. /sitemap.php keeps working for anyone who already submitted it. Only public marketing
  * pages are listed — customer/admin pages are intentionally excluded.
  */
 

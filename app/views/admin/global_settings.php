@@ -36,7 +36,10 @@ require __DIR__ . '/partials/layout_head.php';
       <div><label>Sign-up Bonus Amount (credits)</label><input type="number" min="0" step="1" name="signup_bonus_amount" value="<?= (int)$signupBonusAmount ?>"><div style="font-size:.78rem;color:#475569;margin-top:4px">New businesses are auto-credited this amount on registration. Set to 0 to disable.</div></div>
             <div style="grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:12px;margin-top:4px">
         <label style="font-size:1rem">⚖️ Legal &amp; Company Details</label>
-        <div class="hint" style="margin-bottom:8px">Shown on the <a href="<?= APP_URL ?>/privacy.php" target="_blank">Privacy Policy</a> and <a href="<?= APP_URL ?>/terms.php" target="_blank">Terms</a> pages. Both pages display a warning banner until these are filled in — a policy with no legal entity or contact address is not valid.</div>
+        <div class="hint" style="margin-bottom:8px">Shown on the <a href="<?= APP_URL ?>/privacy.php" target="_blank">Privacy Policy</a> and <a href="<?= APP_URL ?>/terms.php" target="_blank">Terms</a> pages. A policy with no legal entity or contact address is not valid.</div>
+        <?php if (trim((string)($legalCompanyName ?? '')) === '' || trim((string)($legalContactEmail ?? '')) === '' || trim((string)($legalAddress ?? '')) === ''): ?>
+          <div class="err"><strong>Action needed:</strong> fill in the legal entity name, contact email and registered address below. Until then the Privacy Policy and Terms leave them out.</div>
+        <?php endif; ?>
       </div>
       <div><label>Legal entity name</label><input name="legal_company_name" value="<?= htmlspecialchars($legalCompanyName ?? '') ?>" placeholder="e.g. Varni Enterprise"><div class="hint">The registered business or proprietor name that operates this service.</div></div>
       <div><label>Contact email for privacy requests</label><input type="email" name="legal_contact_email" value="<?= htmlspecialchars($legalContactEmail ?? '') ?>" placeholder="support@yourdomain.in"><div class="hint">Where data-deletion and privacy requests arrive. Must be a working inbox.</div></div>
@@ -214,12 +217,19 @@ require __DIR__ . '/partials/layout_head.php';
       <div>
         <label>Hero Video URL (YouTube embed or .mp4)</label>
         <input name="landing_hero_video_url" value="<?= htmlspecialchars((string)($landingVideoUrl ?? '')) ?>" placeholder="https://www.youtube.com/embed/xxxxxxxxxxx">
-        <div class="hint">Use a YouTube <em>embed</em> URL (https://www.youtube.com/embed/VIDEO_ID) or a direct .mp4 link.</div>
+        <div class="hint">Leave empty to hide the video box. Use a YouTube <em>embed</em> URL (https://www.youtube.com/embed/VIDEO_ID) or a direct .mp4 link.</div>
       </div>
       <div>
-        <label>Live Counter Manual Offset</label>
-        <input name="landing_live_counter_offset" type="number" min="0" value="<?= (int)($landingCounterOffset ?? 0) ?>">
-        <div class="hint">Added on top of the real review count. Useful for an impressive opening number.</div>
+        <label>Hide a homepage counter below</label>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+          <?php foreach (['today' => 'Reviews today', 'total' => 'Total reviews', 'businesses' => 'Businesses'] as $key => $label): ?>
+            <div>
+              <input name="<?= LANDING_COUNTERS[$key]['setting'] ?>" aria-label="<?= $label ?>" type="number" min="1" value="<?= (int)$landingCounterMinimums[$key] ?>">
+              <div class="hint"><?= $label ?>: now <?= htmlspecialchars(indianNumber((int)$landingCounterValues[$key])) ?></div>
+            </div>
+          <?php endforeach; ?>
+        </div>
+        <div class="hint">Counters show the real numbers. One that is below its limit is left off the page; 1 hides it only at zero.</div>
       </div>
       <div>
         <label>Demo QR Token</label>

@@ -75,6 +75,7 @@ $metaNoindex = false;
     <button class="btn" type="submit" id="submitBtn">Register & Generate QR</button>
   </form>
 </div></div>
+<?php require __DIR__ . '/../partials/track_event.php'; ?>
 <script>
 const form=document.getElementById('registerForm'),msg=document.getElementById('formMessage'),qr=document.getElementById('qrResult'),btn=document.getElementById('submitBtn');
 const categorySelect=form.querySelector('select[name="category_id"]');
@@ -94,7 +95,8 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();msg.innerHTML='';qr
     try{r=JSON.parse(raw);}catch{throw new Error(raw.slice(0,180)||'Invalid JSON response');}
     if(!r.ok){msg.innerHTML=`<div class="err"><ul>${(r.errors||['Failed']).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;}
     else{msg.innerHTML=`<div class="ok">${esc(r.message||'Success')}</div>`;
-      if(r.redirect){ window.location.href=r.redirect; return; }
+      trackEvent('sign_up',{method:'website'},()=>{ if(r.redirect){ window.location.href=r.redirect; } });
+      if(r.redirect){ return; }
       qr.style.display='block';qr.innerHTML=`<h3 style="margin:0;color:#0b1f4d">Your QR Code</h3><img src="${esc(r.data.qr_image_url)}" alt="Your new Google review QR code"><p style="word-break:break-all"><strong>Public URL:</strong><br>${esc(r.data.public_review_url)}</p><p><a href="${esc(r.data.qr_image_url)}" download>Download QR</a> | <a href="${esc(r.data.standee_image_url||'#')}" download>Download Print Standee</a></p>`;form.reset();}
   }catch(err){msg.innerHTML='<div class="err">'+esc(err?.message||'Network/server error.')+'</div>';}
   // A challenge is single-use, so whatever the outcome the code on

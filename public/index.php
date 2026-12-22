@@ -23,7 +23,6 @@ $globalLogoPath = getSystemSetting($pdo, 'global_logo_path', '');
 $heroHeadline    = getSystemSetting($pdo, 'landing_hero_headline', 'Get More 5-Star Google Reviews — Automatically.');
 $heroSubheadline = getSystemSetting($pdo, 'landing_hero_subheadline', 'AI-powered review collection for local businesses. Customers scan a QR code, share their experience, and your Google profile shines.');
 $heroVideoUrl    = trim(getSystemSetting($pdo, 'landing_hero_video_url', ''));
-$counterOffset   = (int)getSystemSetting($pdo, 'landing_live_counter_offset', '0');
 $demoToken       = trim(getSystemSetting($pdo, 'landing_demo_qr_token', ''));
 $showPricing     = (int)getSystemSetting($pdo, 'landing_show_pricing', '1') === 1;
 $testimonialsRaw = getSystemSetting($pdo, 'landing_testimonials', '[]');
@@ -48,19 +47,21 @@ if (!is_array($howItWorks) || empty($howItWorks)) {
 // visitor made time-to-first-byte climb as the product succeeded.
 require_once __DIR__ . '/../app/helpers/landing_cache_helper.php';
 $counters = landingCounters($pdo);
-$todayCount = $counters['today'];
-$totalCount = $counters['total'] + max(0, $counterOffset);
 $activeBusinesses = $counters['businesses'];
+// Real numbers only, and only those the owner has not set a higher bar for.
+$visibleCounters = landingVisibleCounters($pdo, $counters);
 
 // ---------------------------------------------------------------------------
 // Pricing plans (active only) — used for landing pricing section.
 // ---------------------------------------------------------------------------
 $plans = [];
 try {
+    require_once __DIR__ . '/../app/helpers/subscription_helper.php';
+    $onWebsite = paymentPlansHaveWebsiteSwitch($pdo) ? 'AND show_on_website = 1' : '';
     $plans = $pdo->query("
         SELECT id, name, description, price_inr, credits, bonus_credits, is_popular
         FROM payment_plans
-        WHERE is_active = 1
+        WHERE is_active = 1 {$onWebsite}
         ORDER BY sort_order ASC, price_inr ASC
     ")->fetchAll();
 } catch (Throwable) {
@@ -90,6 +91,7 @@ function landing_embed_url(string $url): string
     return $url;
 }
 $videoEmbed = landing_embed_url($heroVideoUrl);
+$hasHeroVideo = $heroVideoUrl !== '';
 $videoIsMp4 = (bool)preg_match('#\.mp4($|\?)#i', $heroVideoUrl);
 
 $helplineTel = preg_replace('/[^0-9+]/', '', $helplineNumber) ?? '';
@@ -271,6 +273,11 @@ $jsonLd = [
     .hero{padding:60px 0 40px;background:radial-gradient(1100px 500px at 20% -10%, rgba(0,95,143,.12), transparent 60%), radial-gradient(900px 400px at 100% 10%, rgba(244,180,0,.18), transparent 60%)}
     .hero-grid{display:grid;gap:40px;grid-template-columns:1fr;align-items:center}
     @media(min-width:900px){.hero-grid{grid-template-columns:1.05fr .95fr}}
+    /* No video set: one centred column instead of a gap beside the text. */
+    .hero-solo{grid-template-columns:1fr;text-align:center}
+    .hero .hero-solo h1{max-width:860px;margin-left:auto;margin-right:auto}
+    .hero .hero-solo p.lead{margin-left:auto;margin-right:auto}
+    .hero-solo .hero-cta,.hero-solo .hero-trust{justify-content:center}
     .eyebrow{display:inline-block;background:#fff;border:1px solid #e2e8f0;padding:6px 12px;border-radius:999px;font-size:.78rem;font-weight:700;color:var(--peacock);letter-spacing:.6px}
     .hero h1{font-size:clamp(1.95rem,3.6vw,3.1rem);line-height:1.1;margin:14px 0 14px;color:var(--ink);font-weight:800}
     .hero h1 .accent{background:linear-gradient(90deg,var(--peacock),#0284c7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
@@ -280,13 +287,12 @@ $jsonLd = [
     .hero-trust strong{color:var(--ink)}
     .hero-media{position:relative;border-radius:24px;overflow:hidden;box-shadow:0 30px 60px -20px rgba(0,95,143,.25);background:#0f172a;aspect-ratio:16/9}
     .hero-media iframe,.hero-media video{position:absolute;inset:0;width:100%;height:100%;border:0}
-    .hero-media .placeholder{position:absolute;inset:0;display:grid;place-items:center;color:#94a3b8;text-align:center;padding:24px}
-    .hero-media .placeholder .ring{width:80px;height:80px;border-radius:50%;border:4px solid var(--deepyellow);display:grid;place-items:center;margin:0 auto 14px;font-size:1.6rem;color:var(--deepyellow)}
 
     /* ---------- Live counter strip ---------- */
     .counters{padding:10px 0 30px}
     .counter-grid{display:grid;gap:14px;grid-template-columns:1fr}
-    @media(min-width:760px){.counter-grid{grid-template-columns:repeat(3,1fr)}}
+    /* Any number of counters fills the row, since each can be hidden. */
+    @media(min-width:760px){.counter-grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}
     .counter{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:22px;text-align:center;position:relative;overflow:hidden}
     .counter::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--deepyellow),var(--gold))}
     .counter .num{font-size:2.4rem;font-weight:800;color:var(--peacock);line-height:1}
@@ -408,9 +414,11 @@ $jsonLd = [
 
 <!-- ============================================================ HERO -->
 <section class="hero">
-  <div class="container hero-grid">
+  <div class="container hero-grid<?= $hasHeroVideo ? '' : ' hero-solo' ?>">
     <div>
-      <span class="eyebrow">★ TRUSTED BY <?= max(1, $activeBusinesses) ?>+ LOCAL BUSINESSES</span>
+      <?php if (isset($visibleCounters['businesses'])): ?>
+        <span class="eyebrow">★ TRUSTED BY <?= htmlspecialchars(indianNumber($activeBusinesses)) ?>+ LOCAL BUSINESSES</span>
+      <?php endif; ?>
       <h1><?= htmlspecialchars($heroHeadline) ?></h1>
       <p class="lead"><?= htmlspecialchars($heroSubheadline) ?></p>
       <div class="hero-cta">
@@ -429,41 +437,31 @@ $jsonLd = [
         <span>✅ <strong>Cancel anytime</strong></span>
       </div>
     </div>
+    <?php if ($hasHeroVideo): ?>
     <div class="hero-media">
-      <?php if ($videoEmbed !== '' && !$videoIsMp4): ?>
+      <?php if (!$videoIsMp4): ?>
         <iframe src="<?= htmlspecialchars($videoEmbed) ?>?rel=0&modestbranding=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
-      <?php elseif ($heroVideoUrl !== '' && $videoIsMp4): ?>
-        <video src="<?= htmlspecialchars($heroVideoUrl) ?>" autoplay muted loop playsinline></video>
       <?php else: ?>
-        <div class="placeholder">
-          <div>
-            <div class="ring">★</div>
-            <div style="font-weight:700;color:#f1f5f9">See it in action</div>
-            <div style="font-size:.85rem;margin-top:6px">Add a hero video URL in Admin → Global Settings → Public Landing Page</div>
-          </div>
-        </div>
+        <video src="<?= htmlspecialchars($heroVideoUrl) ?>" autoplay muted loop playsinline></video>
       <?php endif; ?>
     </div>
+    <?php endif; ?>
   </div>
 </section>
 
+<?php if ($visibleCounters !== []): ?>
 <!-- ============================================================ LIVE COUNTERS -->
 <section class="counters">
   <div class="container counter-grid">
-    <div class="counter">
-      <div class="num"><span class="live-dot"></span><span id="todayCount" data-target="<?= (int)$todayCount ?>">0</span>+</div>
-      <div class="lbl">5-Star Reviews Generated Today</div>
-    </div>
-    <div class="counter">
-      <div class="num"><span id="totalCount" data-target="<?= (int)$totalCount ?>">0</span>+</div>
-      <div class="lbl">Total Google Reviews Driven</div>
-    </div>
-    <div class="counter">
-      <div class="num"><span id="bizCount" data-target="<?= (int)$activeBusinesses ?>">0</span>+</div>
-      <div class="lbl">Active Local Businesses</div>
-    </div>
+    <?php foreach ($visibleCounters as $key => $counter): ?>
+      <div class="counter">
+        <div class="num"><?php if ($key === 'today'): ?><span class="live-dot"></span><?php endif; ?><?= htmlspecialchars(indianNumber($counter['value'])) ?>+</div>
+        <div class="lbl"><?= htmlspecialchars($counter['label']) ?></div>
+      </div>
+    <?php endforeach; ?>
   </div>
 </section>
+<?php endif; ?>
 
 <!-- ============================================================ FEATURES -->
 <section id="features">
@@ -659,34 +657,6 @@ $jsonLd = [
   </div>
 </footer>
 
-<script>
-// Animated number counters
-(function(){
-  const els = document.querySelectorAll('[data-target]');
-  function animate(el){
-    const target = parseInt(el.getAttribute('data-target'), 10) || 0;
-    if (target === 0) { el.textContent = '0'; return; }
-    const duration = 1400;
-    const startTime = performance.now();
-    function frame(t){
-      const elapsed = Math.min(1, (t - startTime) / duration);
-      const eased = 1 - Math.pow(1 - elapsed, 3);
-      el.textContent = Math.floor(eased * target).toLocaleString('en-IN');
-      if (elapsed < 1) requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-  }
-  const observer = new IntersectionObserver(function(entries){
-    entries.forEach(function(entry){
-      if (entry.isIntersecting) {
-        animate(entry.target);
-        observer.unobserve(entry.target);
-      }
-    });
-  }, { threshold: 0.4 });
-  els.forEach(function(el){ observer.observe(el); });
-})();
-</script>
 <?php require __DIR__ . '/../app/views/partials/cookie_banner.php'; ?>
 <?php require __DIR__ . '/../app/views/partials/ak_connect_tag.php'; ?>
 </body>
