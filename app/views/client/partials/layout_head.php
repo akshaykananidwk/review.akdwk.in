@@ -15,7 +15,7 @@ $layoutClientId = (int)($clientForLayout['id'] ?? ($_SESSION['client_id'] ?? 0))
 $validity = $layoutClientId > 0
     ? clientValidityStatus(getPDO(), $layoutClientId)
     : ['state' => 'unknown', 'valid_until' => null, 'valid_until_human' => null,
-       'days_left' => null, 'is_active' => false, 'headline' => '', 'detail' => ''];
+       'days_left' => null, 'is_active' => false, 'page_open' => true, 'headline' => '', 'detail' => ''];
 
 // Credits running out, or gone. While the plan is not valid its own notice
 // already says that the Google button is hidden, so one is enough.

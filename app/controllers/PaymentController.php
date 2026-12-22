@@ -74,6 +74,7 @@ final class PaymentController
         $payments = $historyStmt->fetchAll();
 
         $pricePerReview = max(1, (int)getSystemSetting($pdo, 'price_per_review', '1'));
+        $helpline = trim(getSystemSetting($pdo, 'helpline_number', getSystemSetting($pdo, 'support_mobile', '')));
         $csrfToken = csrfGenerateToken();
 
         require __DIR__ . '/../views/client/recharge.php';

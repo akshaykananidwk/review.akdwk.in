@@ -115,7 +115,7 @@ if ($pdo === null) {
 }
 
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-foreach (['review_sessions', 'wallet_transactions', 'internal_feedback', 'purchase_events', 'notification_queue', 'rate_limit_buckets', 'system_settings', 'clients', 'cron_jobs', 'payment_plans'] as $table) {
+foreach (['review_sessions', 'wallet_transactions', 'internal_feedback', 'purchase_events', 'client_qr_codes', 'payment_transactions', 'subscription_orders', 'notification_queue', 'rate_limit_buckets', 'system_settings', 'clients', 'cron_jobs', 'payment_plans'] as $table) {
     $pdo->exec("DROP TABLE IF EXISTS {$table}");
 }
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
@@ -239,6 +239,62 @@ $before = $balance(1);
 shell_exec($commands . 'wait');
 TestRunner::same('and every one of them went to Google', 6, (int)$pdo->query("SELECT COUNT(*) FROM review_sessions WHERE visitor_key = '" . str_repeat('c', 32) . "' AND redirected_to_google = 1")->fetchColumn());
 TestRunner::same('for one charge', 2, $before - $balance(1));
+
+// ---------------------------------------------------------------------
+// A business that has never recharged keeps its page closed
+// ---------------------------------------------------------------------
+require_once TestRunner::path('app/helpers/subscription_helper.php');
+$pdo->exec("CREATE TABLE client_qr_codes (id INT AUTO_INCREMENT PRIMARY KEY, client_id BIGINT UNSIGNED, qr_token VARCHAR(80), is_active TINYINT(1) DEFAULT 1) CHARSET=utf8mb4");
+$pdo->exec("CREATE TABLE payment_transactions (id INT AUTO_INCREMENT PRIMARY KEY, client_id BIGINT UNSIGNED, status VARCHAR(20), credit_error VARCHAR(255) NULL, gateway_status VARCHAR(20) NULL) CHARSET=utf8mb4");
+$pdo->exec("CREATE TABLE subscription_orders (id INT AUTO_INCREMENT PRIMARY KEY, client_id BIGINT UNSIGNED, status VARCHAR(20)) CHARSET=utf8mb4");
+$pdo->exec('ALTER TABLE clients ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
+$ledger = static fn(string $source, string $type = 'credit'): string => "INSERT INTO wallet_transactions (client_id, txn_type, amount, balance_after, source) VALUES (%d, '{$type}', 5, 5, '{$source}')";
+$payment = static fn(string $columns, string $values): string => "INSERT INTO payment_transactions (client_id, {$columns}) VALUES (%d, {$values})";
+$cases = [
+    // what the business has, its plan end, is the page open?
+    'nothing at all' => [null, 'NULL', false],
+    'only the sign-up bonus' => [$ledger('signup_bonus'), 'NULL', false],
+    'an order it never paid' => [$payment('status', "'created'"), 'NULL', false],
+    'a payment that failed' => [$payment('status, gateway_status', "'failed', 'failed'"), 'NULL', false],
+    'a trial that ended' => [null, 'CURDATE() - INTERVAL 1 DAY', false],
+    'only a deduction by an admin' => [$ledger('admin_deduct', 'debit'), 'NULL', false],
+    'a plan valid today' => [null, 'CURDATE() + INTERVAL 1 DAY', true],
+    'credits given by an admin' => [$ledger('admin_topup'), 'NULL', true],
+    'credits from a reseller' => [$ledger('reseller_credit'), 'NULL', true],
+    'an online recharge, long ended' => [$ledger('payment_gateway'), 'CURDATE() - INTERVAL 400 DAY', true],
+    'a paid order' => [$payment('status', "'paid'"), 'NULL', true],
+    'a payment whose credits failed' => [$payment('status, credit_error', "'created', 'x'"), 'NULL', true],
+    'a payment only Razorpay knows of' => [$payment('status, gateway_status', "'created', 'captured'"), 'NULL', true],
+    'an older subscription' => ["INSERT INTO subscription_orders (client_id, status) VALUES (%d, 'paid')", 'NULL', true],
+];
+$id = 100;
+$wrong = [];
+foreach ($cases as $has => [$sql, $until, $open]) {
+    $id++;
+    $pdo->exec("INSERT INTO clients (id, business_name, wallet_balance, subscription_valid_until) VALUES ({$id}, 'B{$id}', 0, {$until})");
+    if ($sql !== null) {
+        $pdo->exec(sprintf($sql, $id));
+    }
+    if (clientReviewPageIsOpen($pdo, $id) !== $open) {
+        $wrong[] = $has;
+    }
+}
+TestRunner::same('open or closed is right in all ' . count($cases) . ' cases', [], $wrong);
+
+$pdo->exec("INSERT INTO client_qr_codes (client_id, qr_token) VALUES (101, 'closed'), (110, 'ended')");
+$pdo->exec("UPDATE clients SET business_name = 'Tea & <b>Co' WHERE id = 101");
+$open = static fn(string $token): string => (string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg(
+    '$_GET = ["t" => "' . $token . '"]; require ' . var_export(TestRunner::path('app/controllers/PublicReviewController.php'), true)
+    . '; register_shutdown_function(static function () { echo "|", http_response_code(); }); (new PublicReviewController())->showReviewPage();'
+) . ' 2>/dev/null');
+$page = $open('closed');
+TestRunner::ok('the closed page is polite and names the business', str_contains($page, 'Tea &amp; &lt;b&gt;Co') && str_contains($page, 'Thank you for visiting us') && str_contains($page, 'not open yet') && str_ends_with($page, '|403'), substr($page, 0, 300));
+TestRunner::ok('it tells the owner how to recharge', str_contains($page, '/client_recharge.php') && str_contains($page, 'Recharge once'));
+TestRunner::ok('it has no stars and stores no visit', !str_contains($page, 'class="star"') && (int)$pdo->query('SELECT COUNT(*) FROM review_sessions WHERE client_id = 101')->fetchColumn() === 0);
+
+$pdo->exec('DROP TABLE subscription_orders');
+TestRunner::same('if the check itself fails, nobody who paid is shut out', true, clientReviewPageIsOpen($pdo, 101));
+$pdo->exec('DROP TABLE client_qr_codes, payment_transactions');
 
 // ---------------------------------------------------------------------
 // Testimonials: hidden until each is confirmed in writing

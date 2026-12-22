@@ -64,7 +64,10 @@ The system now runs on a pure wallet/credit model — there is no quota.
   rating, and writes a `review_deduction` ledger entry. The same browser
   pressing again within 30 days is not charged (`krs_visitor` cookie,
   `review_sessions.visitor_key`).
-- With an empty wallet or an expired plan the review page stays open.
+- A business with no valid plan that has never recharged, and never got
+  credits from an admin or reseller, has a closed review page with a polite
+  message (`clientReviewPageIsOpen()`).
+- For every other business an empty wallet or an expired plan leaves it open.
   "Post on Google" is hidden for every rating alike and the private
   message keeps working.
 - Admin top-ups & deductions write `admin_topup` / `admin_deduct` entries

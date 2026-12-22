@@ -94,6 +94,7 @@ ob_start();
   <li><strong>Credits are used once for each visit in which a customer taps &ldquo;Post on Google&rdquo;.</strong> The charge is the price per review shown on your dashboard, and it is the same for every star rating. If the same visitor taps it again for the same review within 30 days, it is not charged again. A customer who does not tap it costs nothing, and private messages are free.</li>
   <li>Each recharge also carries <strong>validity days</strong>. Recharging while still valid adds to the remaining days rather than replacing them.</li>
   <li>If your wallet is empty or your validity has ended, your review page stays open, but the &ldquo;Post on Google&rdquo; button is hidden from every customer, whatever rating they choose, until you recharge. Private messages keep working. Your dashboard warns you before your credits run out.</li>
+  <li>If you have never recharged and have no valid plan, your review page stays closed. It opens when you recharge for the first time.</li>
   <li>Prices are shown in Indian Rupees on the recharge page and may change; a change never affects credits you have already bought.</li>
   <li>Credits have no cash value, cannot be transferred between accounts, and cannot be exchanged for money.</li>
 </ul>

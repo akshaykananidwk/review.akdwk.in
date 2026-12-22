@@ -79,9 +79,16 @@ final class PublicReviewController
             exit('This review link is invalid or inactive.');
         }
 
-        // An empty wallet or an expired plan never closes this page. The rating
-        // answer says whether "Post on Google" is on offer; see googleIsOpen().
         $businessName = $row['business_name'];
+        if (!clientReviewPageIsOpen($pdo, (int)$row['client_id'])) {
+            http_response_code(403);
+            require __DIR__ . '/../views/public/review_closed.php';
+            return;
+        }
+
+        // For a business that has recharged before, an empty wallet or an expired
+        // plan does not close the page. The rating answer says whether "Post on
+        // Google" is on offer; see googleIsOpen().
         $googleReviewUrl = $this->googleReviewUrl((string)$row['google_place_id']);
         $sessionUuid = $this->createUuidV4();
 

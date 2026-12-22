@@ -32,6 +32,57 @@ function clientHasActiveSubscription(PDO $pdo, int $clientId): bool
 }
 
 /**
+ * Has this business ever recharged, or been given credits by an admin or
+ * a reseller?
+ *
+ * A cash payment is entered as an admin top-up, exactly like free credits,
+ * so the two cannot be told apart. Both count, for good: a client who has
+ * paid must never find the page closed. The automatic sign-up bonus does
+ * not count.
+ *
+ * A failed lookup counts as yes for the same reason. That gives nothing
+ * away: "Post on Google" has its own check, which fails closed.
+ */
+function clientHasEverRecharged(PDO $pdo, int $clientId): bool
+{
+    $evidence = [
+        "SELECT 1 FROM wallet_transactions
+         WHERE client_id = :id AND txn_type = 'credit'
+           AND source IN ('payment_gateway', 'admin_topup', 'reseller_credit') LIMIT 1",
+        // Also payments that Razorpay received but whose credits failed.
+        "SELECT 1 FROM payment_transactions
+         WHERE client_id = :id
+           AND (status IN ('paid', 'refunded') OR credit_error IS NOT NULL OR gateway_status = 'captured') LIMIT 1",
+        "SELECT 1 FROM subscription_orders WHERE client_id = :id AND status = 'paid' LIMIT 1",
+    ];
+    try {
+        foreach ($evidence as $sql) {
+            $st = $pdo->prepare($sql);
+            $st->execute([':id' => $clientId]);
+            if ($st->fetchColumn() !== false) {
+                return true;
+            }
+        }
+        return false;
+    } catch (Throwable $e) {
+        require_once __DIR__ . '/../services/Logger.php';
+        Logger::warning(Logger::CH_APP, 'Could not check for an earlier recharge, review page kept open', [
+            'client_id' => $clientId,
+        ], $e);
+        return true;
+    }
+}
+
+/**
+ * Whether customers can open the review page at all. It stays closed only
+ * for a business that has no valid plan and has never recharged.
+ */
+function clientReviewPageIsOpen(PDO $pdo, int $clientId): bool
+{
+    return clientHasActiveSubscription($pdo, $clientId) || clientHasEverRecharged($pdo, $clientId);
+}
+
+/**
  * Extend platform access (valid_until) from the later of today or current valid_until.
  * Does not touch subscription_plan_id — used for wallet/recharge plans.
  *
@@ -228,9 +279,12 @@ function applyAdminTopupValidity(PDO $pdo, int $clientId, string $mode, int $val
  * days_left counts whole days from today and is 0 on the last valid day,
  * matching clientHasActiveSubscription(), which treats today as active.
  *
+ * page_open is false when customers see the "not open yet" page; see
+ * clientReviewPageIsOpen().
+ *
  * @return array{
  *   valid_until:?string, valid_until_human:?string, days_left:?int,
- *   state:string, is_active:bool, headline:string, detail:string
+ *   state:string, is_active:bool, page_open:bool, headline:string, detail:string
  * }
  */
 function clientValidityStatus(PDO $pdo, int $clientId): array
@@ -249,6 +303,7 @@ function clientValidityStatus(PDO $pdo, int $clientId): array
         'days_left' => null,
         'state' => 'unknown',
         'is_active' => false,
+        'page_open' => true,
         'headline' => '',
         'detail' => '',
     ];
@@ -277,6 +332,11 @@ function clientValidityStatus(PDO $pdo, int $clientId): array
         $base['state'] = 'none';
         $base['headline'] = 'No active plan';
         $base['detail'] = 'Your customers do not see the "Post on Google" button yet. Recharge your wallet to activate it.';
+        $base['page_open'] = clientHasEverRecharged($pdo, $clientId);
+        if (!$base['page_open']) {
+            $base['headline'] = 'Your review page is not open yet';
+            $base['detail'] = 'Customers who scan your QR code see a message that the page is not open yet. Recharge once to open it.';
+        }
         return $cache[$clientId] = $base;
     }
 
@@ -299,11 +359,16 @@ function clientValidityStatus(PDO $pdo, int $clientId): array
         $base['detail'] = abs($daysLeft) === 1
             ? 'It expired 1 day ago.'
             : 'It expired ' . abs($daysLeft) . ' days ago.';
-        $base['detail'] .= ' Your customers no longer see the "Post on Google" button. Recharge to bring it back.';
+        $base['page_open'] = clientHasEverRecharged($pdo, $clientId);
+        $base['detail'] .= $base['page_open']
+            ? ' Your customers no longer see the "Post on Google" button. Recharge to bring it back.'
+            : ' Your review page is closed until you recharge.';
     } elseif ($daysLeft === 0) {
         $base['state'] = 'critical';
         $base['headline'] = 'Your plan expires today';
-        $base['detail'] = 'Recharge today, or your customers will not see the "Post on Google" button from tomorrow.';
+        $base['detail'] = clientHasEverRecharged($pdo, $clientId)
+            ? 'Recharge today, or your customers will not see the "Post on Google" button from tomorrow.'
+            : 'Recharge today, or your review page closes tomorrow.';
     } elseif ($daysLeft <= $criticalDays) {
         $base['state'] = 'critical';
         $base['headline'] = 'Your plan expires in ' . $daysLeft . ($daysLeft === 1 ? ' day' : ' days');
@@ -380,7 +445,7 @@ function clientCreditStatus(PDO $pdo, int $clientId): array
 function validityChipText(array $status): string
 {
     if ($status['valid_until_human'] === null) {
-        return $status['state'] === 'none' ? 'No expiry set' : '';
+        return $status['state'] === 'none' ? 'Not active' : '';
     }
     $days = (int)$status['days_left'];
     if ($days < 0) {

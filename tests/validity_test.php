@@ -105,6 +105,23 @@ TestRunner::ok(
     str_contains($never['detail'], $button . ' yet') && !str_contains(strtolower($never['headline'] . $never['detail']), 'expire')
 );
 
+
+// Never recharged: the page itself is closed, and the owner is told so.
+$pdo->exec('CREATE TABLE wallet_transactions (client_id INTEGER, txn_type TEXT, source TEXT)');
+$pdo->exec('CREATE TABLE payment_transactions (client_id INTEGER, status TEXT, credit_error TEXT, gateway_status TEXT)');
+$pdo->exec('CREATE TABLE subscription_orders (client_id INTEGER, status TEXT)');
+foreach ([20 => null, 21 => $day(-1), 22 => $day(0), 23 => null, 24 => $day(-1)] as $id => $until) {
+    $insert->execute([':i' => $id, ':u' => $until]);
+}
+$pdo->exec("INSERT INTO wallet_transactions VALUES (20, 'credit', 'signup_bonus'), (23, 'credit', 'admin_topup'), (24, 'credit', 'payment_gateway')");
+$closed = clientValidityStatus($pdo, 20);
+TestRunner::ok('never recharged: the owner reads that the page is not open', !$closed['page_open'] && str_contains($closed['headline'], 'not open yet') && str_contains($closed['detail'], 'Recharge once to open it'));
+TestRunner::ok('an ended trial: the page is closed', !clientValidityStatus($pdo, 21)['page_open'] && str_contains(clientValidityStatus($pdo, 21)['detail'], 'review page is closed until you recharge'));
+TestRunner::ok('the last day of a trial says the page closes', clientValidityStatus($pdo, 22)['page_open'] && str_contains(clientValidityStatus($pdo, 22)['detail'], 'review page closes tomorrow'));
+TestRunner::same('with admin credits or an earlier payment it is not', [true, true], [clientValidityStatus($pdo, 23)['page_open'], clientValidityStatus($pdo, 24)['page_open']]);
+$recharge = TestRunner::source('app/views/client/recharge.php');
+TestRunner::ok('the recharge page lists the steps for such an owner', strpos($recharge, "!\$validity['page_open']") < strpos($recharge, 'Pay in the Razorpay window') && str_contains($recharge, 'review page opens at once'));
+
 $pdo->exec('ALTER TABLE clients ADD COLUMN wallet_balance INTEGER');
 $pdo->exec('CREATE TABLE system_settings (setting_key TEXT, setting_value TEXT)');
 $pdo->exec("INSERT INTO system_settings VALUES ('price_per_review', '2')");

@@ -41,7 +41,21 @@ require __DIR__ . '/partials/layout_head.php';
   @keyframes slideIn{from{transform:translateX(60px);opacity:0}to{transform:translateX(0);opacity:1}}
 </style>
 
-<?php if (!$accessActive): ?>
+<?php if (!$accessActive && !$validity['page_open']): ?>
+  <div class="gateway-warning">
+    <strong><?= htmlspecialchars($validity['headline']) ?>.</strong> <?= htmlspecialchars($validity['detail']) ?>
+    <?php if ($razorpayConfigured && !empty($plans)): ?>
+      <ol style="margin:10px 0 0;padding-left:20px;line-height:1.7">
+        <li>Choose a plan below and press its <strong>Pay</strong> button.</li>
+        <li>Pay in the Razorpay window, for example by UPI.</li>
+        <li>Your credits are added and your review page opens at once. Your QR code stays the same.</li>
+      </ol>
+    <?php endif; ?>
+    <?php if ($helpline !== ''): ?>
+      <div style="margin-top:8px">Need help? Call <a href="tel:<?= htmlspecialchars(preg_replace('/[^0-9+]/', '', $helpline)) ?>" style="color:inherit;font-weight:700"><?= htmlspecialchars($helpline) ?></a>.</div>
+    <?php endif; ?>
+  </div>
+<?php elseif (!$accessActive): ?>
   <div class="gateway-warning" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">
     <strong><?= htmlspecialchars($validity['headline'] !== '' ? $validity['headline'] : 'Your plan is not active') ?>.</strong> <?= htmlspecialchars($validity['detail']) ?>
     Your customers can still send you <a href="<?= APP_URL ?>/client_feedback.php" style="color:inherit;font-weight:700">private messages</a>. Any plan below gives credits and validity, like a mobile recharge.

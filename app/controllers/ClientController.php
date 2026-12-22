@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/captcha_helper.php';
 require_once __DIR__ . '/../services/AkEarnService.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
+require_once __DIR__ . '/../helpers/subscription_helper.php';
 require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../helpers/audit_helper.php';
 require_once __DIR__ . '/../services/QrService.php';
@@ -291,7 +292,8 @@ final class ClientController
                 $email,
                 $businessName,
                 $bonusGiven,
-                $waMediaRel
+                $waMediaRel,
+                clientReviewPageIsOpen($pdo, $clientId)
             );
             echo json_encode([
                 'ok' => true,
@@ -367,7 +369,8 @@ final class ClientController
         string $email,
         string $businessName,
         int $bonusGiven,
-        string $standeeRelativePath
+        string $standeeRelativePath,
+        bool $pageOpen
     ): void {
         try {
             $mobile = trim($mobile);
@@ -387,7 +390,10 @@ final class ClientController
                 : 'Your wallet is ready for pay-per-review usage.';
 
             $text  = "Jay Dwarkadhish! Welcome to {$systemName}.\n\n";
-            $text .= "Your business \"{$businessName}\" is now active.\n\n";
+            $text .= $pageOpen
+                ? "Your business \"{$businessName}\" is now active.\n\n"
+                : "Your business \"{$businessName}\" is registered. To open your review page, recharge once:\n"
+                    . APP_URL . "/client_recharge.php\n\n";
             $text .= "Login: {$loginUrl}\n";
             $text .= "Email: {$email}\n";
             $text .= "Registered mobile: {$mobile}\n\n";

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/settings_helper.php';
+require_once __DIR__ . '/../helpers/subscription_helper.php';
 require_once __DIR__ . '/../helpers/whatsapp_notify_helper.php';
 require_once __DIR__ . '/../helpers/notification_queue_helper.php';
 
@@ -65,7 +66,10 @@ final class SubscriptionExpiryJob
                 if ($daysBefore === 0) {
                     $message = "Namaste {$business}! ⚠️\n"
                         . "Your {$systemName} plan expires TODAY ({$targetDate}).\n"
-                        . "Renew now, or your customers will not see the \"Post on Google\" button from tomorrow:\n{$renewUrl}";
+                        . (clientHasEverRecharged($pdo, $clientId)
+                            ? 'Renew now, or your customers will not see the "Post on Google" button from tomorrow:'
+                            : 'Recharge now, or your review page closes tomorrow:')
+                        . "\n{$renewUrl}";
                     $expiredNoticed++;
                 } else {
                     $message = "Namaste {$business}! 🔔\n"
