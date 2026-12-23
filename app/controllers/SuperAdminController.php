@@ -62,7 +62,14 @@ final class SuperAdminController
                 $dailySummaryOn = isset($_POST['daily_summary_whatsapp_enabled']) && (string)$_POST['daily_summary_whatsapp_enabled'] === '1' ? 1 : 0;
                 $validUntilInput = trim((string)($_POST['subscription_valid_until'] ?? ''));
 
-                if ($clientId > 0 && $businessName !== '' && $address !== '' && $categoryId > 0 && $googlePlaceId !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                if ($googlePlaceId === '') {
+                    // An empty field never removes a link that works.
+                    $kept = $pdo->prepare('SELECT google_place_id FROM clients WHERE id = :id');
+                    $kept->execute([':id' => $clientId]);
+                    $googlePlaceId = (string)$kept->fetchColumn();
+                }
+
+                if ($clientId > 0 && $businessName !== '' && $address !== '' && $categoryId > 0 && filter_var($email, FILTER_VALIDATE_EMAIL)) {
                     $validUntilDb = null;
                     if ($validUntilInput !== '') {
                         $parsed = DateTimeImmutable::createFromFormat('Y-m-d', $validUntilInput);
@@ -1086,11 +1093,13 @@ final class SuperAdminController
                 // Bot protection. The honeypot and fill-time checks are
                 // always on; these two only control the visible captcha.
                 $captchaEnabled = isset($_POST['captcha_enabled']) ? 1 : 0;
-                $captchaLoginMode = (string)($_POST['captcha_login_mode'] ?? 'after_failures');
+                $captchaLoginMode = (string)($_POST['captcha_login_mode'] ?? 'off');
                 if (!in_array($captchaLoginMode, ['off', 'after_failures', 'always'], true)) {
-                    $captchaLoginMode = 'after_failures';
+                    $captchaLoginMode = 'off';
                 }
                 $captchaFailuresBefore = max(1, min(10, (int)($_POST['captcha_login_failures_before'] ?? 2)));
+                $captchaOtpRequests = max(1, min(10, (int)($_POST['captcha_otp_requests_before'] ?? 3)));
+                upsertSystemSetting($pdo, 'captcha_otp_requests_before', (string)$captchaOtpRequests, 'int', $adminId);
                 upsertSystemSetting($pdo, 'captcha_enabled', (string)$captchaEnabled, 'bool', $adminId);
                 upsertSystemSetting($pdo, 'captcha_login_mode', $captchaLoginMode, 'string', $adminId);
                 upsertSystemSetting($pdo, 'captcha_login_failures_before', (string)$captchaFailuresBefore, 'int', $adminId);
@@ -1184,6 +1193,8 @@ final class SuperAdminController
                         'business' => substr((string)($t['business'] ?? ''), 0, 120),
                         'quote'    => substr((string)($t['quote'] ?? ''), 0, 400),
                         'rating'   => max(1, min(5, (int)($t['rating'] ?? 5))),
+                        // Only a real "true" shows it on the home page.
+                        'confirmed' => ($t['confirmed'] ?? false) === true,
                     ];
                 }
 
@@ -1283,7 +1294,8 @@ final class SuperAdminController
         $signupBonusAmount = max(0, (int)getSystemSetting($pdo, 'signup_bonus_amount', '0'));
         $signupSubscriptionTrialDays = max(0, (int)getSystemSetting($pdo, 'signup_subscription_trial_days', '0'));
         $captchaEnabled = (int)getSystemSetting($pdo, 'captcha_enabled', '1') === 1;
-        $captchaLoginMode = (string)getSystemSetting($pdo, 'captcha_login_mode', 'after_failures');
+        $captchaLoginMode = (string)getSystemSetting($pdo, 'captcha_login_mode', 'off');
+        $captchaOtpRequests = max(1, (int)getSystemSetting($pdo, 'captcha_otp_requests_before', '3'));
         $captchaFailuresBefore = max(1, (int)getSystemSetting($pdo, 'captcha_login_failures_before', '2'));
         $legalCompanyName = (string)getSystemSetting($pdo, 'legal_company_name', '');
         $legalContactEmail = (string)getSystemSetting($pdo, 'legal_contact_email', '');

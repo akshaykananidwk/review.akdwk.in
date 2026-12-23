@@ -20,6 +20,13 @@ require __DIR__ . '/partials/layout_head.php';
   <div class="alert" id="walletAlert" style="display:none"></div>
 <?php endif; ?>
 
+<?php if (trim((string)$client['google_place_id']) === ''): ?>
+  <div class="alert">
+    Your Google Maps link is missing. Customers now have to look for your business on Google themselves.
+    <a href="<?= APP_URL ?>/client_settings.php" style="font-weight:700;color:#9a3412">Add the link</a>
+  </div>
+<?php endif; ?>
+
 <?php if ($newFeedbackCount > 0): ?>
   <div class="alert">
     <?= (int)$newFeedbackCount ?> new private feedback message<?= $newFeedbackCount === 1 ? '' : 's' ?> from customers.

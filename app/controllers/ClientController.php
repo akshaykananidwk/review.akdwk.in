@@ -4,6 +4,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/captcha_helper.php';
+require_once __DIR__ . '/../helpers/finish_response_helper.php';
+require_once __DIR__ . '/../services/GooglePlaceService.php';
 require_once __DIR__ . '/../services/AkEarnService.php';
 require_once __DIR__ . '/../helpers/settings_helper.php';
 require_once __DIR__ . '/../helpers/session_helper.php';
@@ -26,21 +28,7 @@ final class ClientController
         secureSessionStart();
         $pdo = getPDO();
         $categories = $pdo->query("SELECT id, category_name FROM business_categories WHERE is_active = 1 ORDER BY category_name")->fetchAll();
-        if ($this->hasFacilitiesCategoryColumn($pdo)) {
-            $facilities = $pdo->query("
-                SELECT id, facility_name, category_id
-                FROM facilities
-                WHERE is_active = 1
-                ORDER BY facility_name
-            ")->fetchAll();
-        } else {
-            $facilities = $pdo->query("
-                SELECT id, facility_name, NULL AS category_id
-                FROM facilities
-                WHERE is_active = 1
-                ORDER BY facility_name
-            ")->fetchAll();
-        }
+        $helplineNumber = getSystemSetting($pdo, 'helpline_number', getSystemSetting($pdo, 'support_mobile', ''));
         require __DIR__ . '/../views/client/register.php';
     }
 
@@ -52,36 +40,38 @@ final class ClientController
         header('Content-Type: application/json');
         $pdo = getPDO();
 
-        // Registration grants signup bonus credits and free platform
-        // validity, so an unthrottled endpoint is a direct cost and
-        // fraud vector. Cap per IP over a long window.
-        $ipGate = rateLimitHit('register:ip', rateLimitClientIp(), 5, 3600);
-        if (!$ipGate['allowed']) {
-            Logger::security('Registration blocked by rate limit', [
-                'hits' => $ipGate['hits'],
-                'email' => isset($_POST['email']) ? substr((string)$_POST['email'], 0, 190) : null,
-            ]);
+        // A flood of any kind stops here. Generous on purpose: this counts
+        // every press of the button, also the ones with a typing mistake.
+        $ip = rateLimitClientIp();
+        $flood = rateLimitHit('register:attempt', $ip, 60, 3600);
+        if (!$flood['allowed']) {
+            Logger::security('Registration blocked by rate limit', ['hits' => $flood['hits']]);
             http_response_code(429);
-            echo json_encode([
-                'ok' => false,
-                'errors' => ['Too many registration attempts from this network. Please try again later.'],
-            ]);
+            $this->refuse(['form' => 'Too many registration attempts from this network. Please try again in an hour, or call us.']);
             return;
         }
 
         // Bot protection. Checked before any other validation so an
         // automated script learns nothing about which fields exist or
-        // which email addresses are already taken.
-        $captchaError = captchaValidateSubmission(CaptchaService::FORM_REGISTER, captchaEnabled($pdo));
+        // which email addresses are already taken. The visible captcha is
+        // asked for only when the address looks automated, or when many
+        // accounts were just created from the same place.
+        $email = trim((string)($_POST['email'] ?? ''));
+        $needsCaptcha = captchaRequiredForRegistration($pdo, $email);
+        $captchaError = captchaValidateSubmission(CaptchaService::FORM_REGISTER, $needsCaptcha);
         if ($captchaError !== '') {
             http_response_code(422);
-            echo json_encode(['ok' => false, 'errors' => [$captchaError]]);
+            $this->refuse(['form' => $captchaError], [
+                'captcha' => $needsCaptcha ? captchaWidget(CaptchaService::FORM_REGISTER) : '',
+                // A page that was open for too long gets new fields, so
+                // nothing that was typed has to be typed again.
+                'hidden' => captchaHiddenFields(CaptchaService::FORM_REGISTER),
+            ]);
             return;
         }
 
         $businessName = trim($_POST['business_name'] ?? '');
         $ownerName = trim($_POST['owner_name'] ?? '');
-        $email = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
         $mobile = trim($_POST['mobile'] ?? '');
         $address = trim($_POST['address'] ?? '');
@@ -91,44 +81,70 @@ final class ClientController
         $googlePlaceId = trim($_POST['google_place_id'] ?? '');
         $selectedFacilities = $_POST['facilities'] ?? [];
 
+        // One message per field, so the page can show it where it belongs.
         $errors = [];
-        if ($businessName === '') $errors[] = 'Business Name is required.';
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Valid email is required.';
-        if (strlen($password) < 8) $errors[] = 'Password must be at least 8 characters.';
+        if ($businessName === '') $errors['business_name'] = 'Business Name is required.';
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Please check the email address.';
+        if (strlen($password) < 8) $errors['password'] = 'Password must be at least 8 characters.';
         // Only checked for emptiness before, so "abc" reached the database
         // and then the WhatsApp gateway. The gateway's own rule is 10-15
         // digits, so match it here rather than discovering it at send time.
         $mobileDigits = preg_replace('/\D+/', '', $mobile) ?? '';
         if ($mobile === '') {
-            $errors[] = 'Mobile number is required.';
+            $errors['mobile'] = 'Mobile number is required.';
         } elseif (strlen($mobileDigits) < 10 || strlen($mobileDigits) > 15) {
-            $errors[] = 'Enter a valid mobile number (10 digits, or with country code).';
+            $errors['mobile'] = 'Enter a valid mobile number (10 digits, or with country code).';
         }
+
+        if ($address === '') $errors['address'] = 'Address is required.';
+        if ($city === '') $errors['city'] = 'City / Village is required.';
+        if ($district === '') $errors['district'] = 'Please select your district.';
+        if ($categoryId <= 0) $errors['category_id'] = 'Please select a category.';
 
         // Lengths match the column widths, so an over-long value is a clear
         // message instead of a silent truncation or a database error.
-        if (mb_strlen($businessName) > 180) $errors[] = 'Business Name is too long (maximum 180 characters).';
-        if (mb_strlen($ownerName) > 120)    $errors[] = 'Owner Name is too long (maximum 120 characters).';
-        if (mb_strlen($email) > 190)        $errors[] = 'Email is too long (maximum 190 characters).';
-        if (mb_strlen($address) > 1000)     $errors[] = 'Address is too long (maximum 1000 characters).';
-        if (mb_strlen($city) > 100)         $errors[] = 'City / Village is too long.';
-        if (mb_strlen($googlePlaceId) > 255) $errors[] = 'Google Place ID is too long.';
-        if (strlen($password) > 200)        $errors[] = 'Password is too long (maximum 200 characters).';
-        if ($address === '') $errors[] = 'Address is required.';
-        if ($city === '') $errors[] = 'City / Village is required.';
-        if ($district === '') $errors[] = 'Please select your district.';
-        if ($categoryId <= 0) $errors[] = 'Please select a category.';
-        if ($googlePlaceId === '') $errors[] = 'Google Place ID is required.';
+        if (mb_strlen($businessName) > 180) $errors['business_name'] = 'Business Name is too long (maximum 180 characters).';
+        if (mb_strlen($ownerName) > 120)    $errors['owner_name'] = 'Owner Name is too long (maximum 120 characters).';
+        if (mb_strlen($email) > 190)        $errors['email'] = 'Email is too long (maximum 190 characters).';
+        if (mb_strlen($address) > 1000)     $errors['address'] = 'Address is too long (maximum 1000 characters).';
+        if (mb_strlen($city) > 100)         $errors['city'] = 'City / Village is too long.';
+        if (strlen($password) > 200)        $errors['password'] = 'Password is too long (maximum 200 characters).';
+
+        // Everything that costs nothing to check comes first; a Maps share
+        // link may have to be looked up at Google.
+        // Somebody who does not have the link at hand registers without it;
+        // the dashboard asks for it afterwards.
+        $placeLater = $googlePlaceId === '' && ($_POST['place_later'] ?? '') === '1';
+        if (!$errors && !$placeLater) {
+            $place = (new GooglePlaceService())->resolve($googlePlaceId);
+            if ($place['ok']) {
+                $googlePlaceId = $place['place_id'];
+            } else {
+                $errors['google_place_id'] = $place['message'];
+            }
+        }
 
         if ($errors) {
-            echo json_encode(['ok' => false, 'errors' => $errors]);
+            $this->refuse($errors);
             return;
         }
 
         $c = $pdo->prepare("SELECT id FROM clients WHERE email = :email LIMIT 1");
         $c->execute([':email' => $email]);
         if ($c->fetch()) {
-            echo json_encode(['ok' => false, 'errors' => ['Email already exists.']]);
+            $this->refuse(
+                ['email' => 'This email already has an account. Please log in instead.'],
+                ['login' => APP_URL . '/login.php?email=' . rawurlencode($email)]
+            );
+            return;
+        }
+
+        // Counts new accounts only, never typing mistakes. Several from one
+        // place bring up the captcha; this many are not a shopkeeper.
+        if (!rateLimitHit('register:ip', $ip, 30, CAPTCHA_SIGNUP_WINDOW_SECONDS)['allowed']) {
+            Logger::security('Registration blocked: too many new accounts from one address', []);
+            http_response_code(429);
+            $this->refuse(['form' => 'Too many new accounts from this network. Please try again in an hour, or call us.']);
             return;
         }
 
@@ -192,20 +208,10 @@ final class ClientController
             $absolute = __DIR__ . '/../../public/' . $relative;
             QrService::generate($publicUrl, $absolute);
             $standeeRelative = 'uploads/standee/' . preg_replace('/\.png$/', '_standee.png', $filename);
-            $standeeAbsolute = __DIR__ . '/../../public/' . $standeeRelative;
-            try {
-                $systemNameForStandee = getSystemSetting($pdo, 'system_name', APP_NAME);
-                QrService::generateStandee($businessName, $absolute, $standeeAbsolute, $systemNameForStandee);
-            } catch (Throwable) {
-                $standeeRelative = $relative;
-            }
 
             $iq = $pdo->prepare("INSERT INTO client_qr_codes (client_id, qr_token, public_review_url, qr_image_path, is_active, generated_at) VALUES (:c,:t,:u,:p,1,NOW())");
             $iq->execute([':c' => $clientId, ':t' => $token, ':u' => $publicUrl, ':p' => $relative]);
 
-            $ai = new AiReviewService($pdo);
-            // Registration must never hang: do one quick refill attempt and defer remaining gap to background cron.
-            $ai->fillBufferToTarget($clientId, AiReviewService::BUFFER_TARGET);
             $pdo->prepare("
                 INSERT INTO ai_generation_jobs (client_id, trigger_source, status, requested_count, generated_count, attempt_count, created_at)
                 VALUES (:client_id, 'client_registered', 'queued', :buf, 0, 0, NOW())
@@ -274,24 +280,9 @@ final class ClientController
                 // Reporting is never allowed to fail a registration.
             }
 
-            $waMediaRel = $standeeRelative;
-            $composed = StandeeComposerService::composeTemplateStandeeForClient($pdo, $clientId);
-            if ($composed !== null) {
-                $waMediaRel = $composed['relative'];
-            }
-
-            // Fire the welcome WhatsApp AFTER the wallet credit is committed
-            // so the message reflects the actual credited balance. Failure to
-            // dispatch must not break a successful registration response.
-            $this->sendRegistrationWelcomeBundle(
-                $pdo,
-                $mobile,
-                $email,
-                $businessName,
-                $bonusGiven,
-                $waMediaRel
-            );
-            echo json_encode([
+            // The account, its QR code and its wallet are saved. Answer now;
+            // the person is already on the dashboard while the rest runs.
+            finishResponse((string)json_encode([
                 'ok' => true,
                 'redirect' => APP_URL . '/dashboard.php',
                 'message' => $bonusGiven > 0
@@ -303,13 +294,95 @@ final class ClientController
                     'signup_bonus' => $bonusGiven,
                     'public_review_url' => $publicUrl,
                     'qr_image_url' => APP_URL . '/' . $relative,
-                    'standee_image_url' => APP_URL . '/' . ltrim($waMediaRel, '/')
+                    'standee_image_url' => APP_URL . '/' . $standeeRelative
                 ]
-            ]);
-        } catch (Throwable) {
+            ]));
+        } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            echo json_encode(['ok' => false, 'errors' => ['Registration failed. Please try again.']]);
+            $ref = Logger::error(Logger::CH_AUTH, 'Registration failed', ['email' => $email], $e);
+            $this->refuse(['form' => 'Registration failed. Please press the button once more. Reference: ' . $ref]);
+            return;
         }
+
+        $this->afterRegistration($pdo, $clientId, $businessName, $mobile, $email, $bonusGiven, $absolute, $relative, $standeeRelative);
+    }
+
+    /**
+     * The slow part of a sign-up, after the answer was sent: the print
+     * file, the welcome message and the first review texts. Each step is
+     * on its own, so one that fails does not take the others with it. The
+     * review texts are also topped up by cron, should this be cut off.
+     */
+    private function afterRegistration(
+        PDO $pdo,
+        int $clientId,
+        string $businessName,
+        string $mobile,
+        string $email,
+        int $bonusGiven,
+        string $qrAbsolute,
+        string $qrRelative,
+        string $standeeRelative
+    ): void {
+        $steps = [
+            'standee' => function () use ($pdo, $clientId, $businessName, $qrAbsolute, $qrRelative, &$standeeRelative): void {
+                try {
+                    QrService::generateStandee(
+                        $businessName,
+                        $qrAbsolute,
+                        __DIR__ . '/../../public/' . $standeeRelative,
+                        getSystemSetting($pdo, 'system_name', APP_NAME)
+                    );
+                } catch (Throwable) {
+                    $standeeRelative = $qrRelative;
+                }
+                $composed = StandeeComposerService::composeTemplateStandeeForClient($pdo, $clientId);
+                if ($composed !== null) {
+                    $standeeRelative = $composed['relative'];
+                }
+            },
+            'welcome message' => function () use ($pdo, $mobile, $email, $businessName, $bonusGiven, &$standeeRelative): void {
+                $this->sendRegistrationWelcomeBundle($pdo, $mobile, $email, $businessName, $bonusGiven, $standeeRelative);
+            },
+            'review texts' => function () use ($pdo, $clientId): void {
+                (new AiReviewService($pdo))->fillBufferToTarget($clientId, AiReviewService::BUFFER_TARGET);
+            },
+        ];
+        foreach ($steps as $name => $step) {
+            try {
+                $step();
+            } catch (Throwable $e) {
+                Logger::warning(Logger::CH_AUTH, 'A step after registration failed: ' . $name, ['client_id' => $clientId], $e);
+            }
+        }
+    }
+
+    /**
+     * @param array<string,string> $fields field name => message ("form" for the whole form)
+     * @param array<string,string> $extra
+     */
+    private function refuse(array $fields, array $extra = []): void
+    {
+        echo json_encode(
+            ['ok' => false, 'errors' => array_values($fields), 'fields' => $fields] + $extra,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+    }
+
+    /**
+     * Check a Google Maps link while the form is being filled in, so a
+     * wrong link is noticed next to its field and not at the very end.
+     */
+    public function lookupPlaceAjax(): void
+    {
+        header('Content-Type: application/json');
+        if (!rateLimitHit('register:place', rateLimitClientIp(), 60, 600)['allowed']) {
+            http_response_code(429);
+            echo json_encode(['ok' => false, 'message' => '']);
+            return;
+        }
+        $place = (new GooglePlaceService())->resolve(mb_substr((string)($_POST['link'] ?? ''), 0, 2000));
+        echo json_encode($place, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     public function facilitiesByCategoryAjax(): void

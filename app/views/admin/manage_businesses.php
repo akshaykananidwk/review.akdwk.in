@@ -39,7 +39,7 @@ require __DIR__ . '/partials/layout_head.php';
         </select>
       </div>
       <div><label>Category</label><select id="edit_category_id" name="category_id" required><?php foreach($categories as $cat): ?><option value="<?= (int)$cat['id'] ?>"><?= htmlspecialchars($cat['category_name']) ?></option><?php endforeach; ?></select></div>
-      <div><label>Google Place ID</label><input id="edit_place_id" name="google_place_id" required></div>
+      <div><label>Google Place ID</label><input id="edit_place_id" name="google_place_id"></div>
       <div><label>Address</label><textarea id="edit_address" name="address" required></textarea></div>
       <div><label>Custom API Key</label><input id="edit_custom_ai_api_key" name="custom_ai_api_key"></div>
         <div><label>AI Model Version</label><select id="edit_review_model_version" name="review_model_version"><option value="gemini-2.0-flash">gemini-2.0-flash</option><option value="gemini-1.5-flash">gemini-1.5-flash</option><option value="gemini-1.5-pro">gemini-1.5-pro</option></select></div>

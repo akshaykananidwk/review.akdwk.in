@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../services/GooglePlaceService.php';
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
@@ -53,7 +54,7 @@ final class PublicReviewController
 
         $pdo = getPDO();
         $s = $pdo->prepare("
-            SELECT q.id qr_id, q.client_id, q.is_active qr_active, c.business_name, c.google_place_id, c.is_active client_active
+            SELECT q.id qr_id, q.client_id, q.is_active qr_active, c.business_name, c.address, c.google_place_id, c.is_active client_active
             FROM client_qr_codes q
             INNER JOIN clients c ON c.id = q.client_id
             WHERE q.qr_token = :t
@@ -80,7 +81,7 @@ final class PublicReviewController
         }
 
         $businessName = $row['business_name'];
-        $googleReviewUrl = 'https://search.google.com/local/writereview?placeid=' . urlencode($row['google_place_id']);
+        $googleReviewUrl = $this->googleReviewUrl($row);
         $sessionUuid = $this->createUuidV4();
 
         // Branding & lead-generation values for the public footer.
@@ -261,7 +262,7 @@ final class PublicReviewController
         }
 
         $ss = $pdo->prepare("
-            SELECT rs.id, rs.client_id, rs.customer_rating, rs.used_pre_generated_review_id, c.google_place_id
+            SELECT rs.id, rs.client_id, rs.customer_rating, rs.used_pre_generated_review_id, c.google_place_id, c.business_name, c.address
             FROM review_sessions rs
             INNER JOIN clients c ON c.id = rs.client_id
             WHERE rs.session_uuid = :u
@@ -274,8 +275,7 @@ final class PublicReviewController
             return;
         }
 
-        $googleUrl = 'https://search.google.com/local/writereview?placeid='
-            . urlencode((string)$session['google_place_id']);
+        $googleUrl = $this->googleReviewUrl($session);
 
         // Re-check validity here, not only on page load: a session opened
         // before expiry must not keep spending the wallet afterwards.
@@ -744,7 +744,7 @@ final class PublicReviewController
         }
 
         $ss = $pdo->prepare("
-            SELECT rs.id, rs.client_id, rs.customer_rating, c.google_place_id
+            SELECT rs.id, rs.client_id, rs.customer_rating, c.google_place_id, c.business_name, c.address
             FROM review_sessions rs
             INNER JOIN clients c ON c.id = rs.client_id
             WHERE rs.session_uuid = :u
@@ -789,13 +789,18 @@ final class PublicReviewController
         echo json_encode([
             'ok' => true,
             'used' => true,
-            'google_review_url' => $this->googleReviewUrl((string)$session['google_place_id']),
+            'google_review_url' => $this->googleReviewUrl($session),
         ]);
     }
 
-    private function googleReviewUrl(string $placeId): string
+    /** @param array<string,mixed> $business a row with google_place_id, business_name and address */
+    private function googleReviewUrl(array $business): string
     {
-        return 'https://search.google.com/local/writereview?placeid=' . urlencode($placeId);
+        return GooglePlaceService::reviewUrl(
+            (string)$business['google_place_id'],
+            (string)$business['business_name'],
+            (string)$business['address']
+        );
     }
 
     /**

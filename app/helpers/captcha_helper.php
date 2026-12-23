@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../services/CaptchaService.php';
 require_once __DIR__ . '/settings_helper.php';
+require_once __DIR__ . '/bot_email_helper.php';
 
 /**
  * Bot protection for the public forms.
@@ -16,7 +17,10 @@ require_once __DIR__ . '/settings_helper.php';
  *  2. Fill time — a signed timestamp. A person needs seconds to read a
  *     form; a script posts in milliseconds. Signed so it cannot simply
  *     be back-dated.
- *  3. Captcha — the visible challenge, for what gets past the first two.
+ *  3. Captcha — the visible challenge. Almost nobody sees it: only
+ *     someone who keeps asking for one OTP after another, or whose email
+ *     address looks like it belongs to a script. See
+ *     captchaRequiredForOtp() and captchaRequiredForRegistration().
  *
  * Layers 1 and 2 run on every protected form regardless of the captcha
  * setting, because they are invisible. Turning the captcha off in
@@ -24,8 +28,28 @@ require_once __DIR__ . '/settings_helper.php';
  * it was.
  */
 
-const CAPTCHA_MIN_FILL_SECONDS = 2;
-const CAPTCHA_MAX_FORM_AGE_SECONDS = 3600;
+/**
+ * Seconds a person needs at the very least. Zero for login: the browser
+ * fills in a saved password by itself, so an honest sign-in can be one
+ * tap, and that form has its own lockout after repeated failures. The
+ * OTP forms are short, and the address may be filled in as well.
+ */
+const CAPTCHA_MIN_FILL_SECONDS = ['login' => 0, 'forgot' => 1, 'reset' => 1, 'register' => 2];
+
+/** Half a day: a shopkeeper may be called away in the middle of a form. */
+const CAPTCHA_MAX_FORM_AGE_SECONDS = 43200;
+
+/** OTP requests are counted over one day, sign-ups over one hour. */
+const CAPTCHA_OTP_WINDOW_SECONDS = 86400;
+const CAPTCHA_SIGNUP_WINDOW_SECONDS = 3600;
+
+/**
+ * One mobile network puts thousands of phones behind a single address,
+ * so a count per address only says something when it is much higher than
+ * what one person does.
+ */
+const CAPTCHA_OTP_PER_IP = 20;
+const CAPTCHA_SIGNUPS_PER_IP = 5;
 
 /** Is the visible captcha switched on at all? */
 function captchaEnabled(?PDO $pdo = null): bool
@@ -45,31 +69,99 @@ function captchaEnabled(?PDO $pdo = null): bool
 }
 
 /**
+ * Must this OTP request carry a captcha?
+ *
+ * The first three requests of a day never do. From the fourth on, or
+ * when the address looks automated, the visitor types a code first.
+ */
+function captchaRequiredForOtp(PDO $pdo, string $email): bool
+{
+    if (!captchaEnabled($pdo)) {
+        return false;
+    }
+    $limit = max(1, (int)getSystemSetting($pdo, 'captcha_otp_requests_before', '3'));
+    if (count(captchaRecentOtpRequests()) >= $limit) {
+        return true;
+    }
+    require_once __DIR__ . '/rate_limit_helper.php';
+    if (rateLimitPeek('otp:ip', rateLimitClientIp(), CAPTCHA_OTP_WINDOW_SECONDS) >= CAPTCHA_OTP_PER_IP) {
+        return true;
+    }
+    if ($email === '') {
+        return false;
+    }
+    return emailLooksAutomated($email)
+        || rateLimitPeek('otp:email', strtolower($email), CAPTCHA_OTP_WINDOW_SECONDS) >= $limit;
+}
+
+/**
+ * Count one accepted OTP request. Called for unknown addresses too, so
+ * the captcha never tells anyone whether an account exists.
+ *
+ * @return bool false when even a solved captcha is not enough any more
+ */
+function captchaCountOtpRequest(string $email): bool
+{
+    require_once __DIR__ . '/rate_limit_helper.php';
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $_SESSION['_otp_requests'] = [...captchaRecentOtpRequests(), time()];
+    }
+    $byEmail = rateLimitHit('otp:email', strtolower($email), 12, CAPTCHA_OTP_WINDOW_SECONDS);
+    $byIp = rateLimitHit('otp:ip', rateLimitClientIp(), 100, CAPTCHA_OTP_WINDOW_SECONDS);
+
+    return $byEmail['allowed'] && $byIp['allowed'];
+}
+
+/** @return list<int> when this browser asked for an OTP during the last day */
+function captchaRecentOtpRequests(): array
+{
+    $times = $_SESSION['_otp_requests'] ?? [];
+    $oldest = time() - CAPTCHA_OTP_WINDOW_SECONDS;
+
+    return array_values(array_filter(
+        is_array($times) ? $times : [],
+        static fn(mixed $t): bool => is_int($t) && $t > $oldest
+    ));
+}
+
+/**
+ * Must this sign-up carry a captcha? Only for an address that looks
+ * automated, or after several new accounts from one place in one hour.
+ */
+function captchaRequiredForRegistration(PDO $pdo, string $email): bool
+{
+    if (!captchaEnabled($pdo)) {
+        return false;
+    }
+    require_once __DIR__ . '/rate_limit_helper.php';
+
+    return emailLooksAutomated($email)
+        || rateLimitPeek('register:ip', rateLimitClientIp(), CAPTCHA_SIGNUP_WINDOW_SECONDS) >= CAPTCHA_SIGNUPS_PER_IP;
+}
+
+/**
  * Should the login form show a captcha right now?
  *
- * Login is the one form where an always-on captcha is a poor trade.
- * This site has a single Unified Login Gateway — staff and clients use
- * the same page — so "show it to everyone" also means showing it to
- * staff on every single sign-in, which is what we were asked to avoid.
+ * Normally never. Guessing passwords is stopped by the lockout in
+ * AuthController (8 failures per email, 25 per address, 15 minutes),
+ * which works without asking honest people for anything.
  *
  * Modes (Global Settings → captcha_login_mode):
- *   after_failures  (default) show it once this IP or this email has
- *                   failed, so a person typing their password correctly
- *                   never sees one and a script sees one immediately
+ *   off             (default) never show it on login
+ *   after_failures  show it once this IP or this email has failed
  *   always          show it on every login attempt
- *   off             never show it on login (other forms keep theirs)
  */
 function captchaRequiredForLogin(PDO $pdo, string $email): bool
 {
     if (!captchaEnabled($pdo)) {
         return false;
     }
-    $mode = strtolower(trim((string)getSystemSetting($pdo, 'captcha_login_mode', 'after_failures')));
-    if ($mode === 'off') {
-        return false;
-    }
+    $mode = strtolower(trim((string)getSystemSetting($pdo, 'captcha_login_mode', 'off')));
     if ($mode === 'always') {
         return true;
+    }
+    if ($mode !== 'after_failures') {
+        return false;
     }
 
     $threshold = max(1, (int)getSystemSetting($pdo, 'captcha_login_failures_before', '2'));
@@ -123,19 +215,18 @@ function captchaWidget(string $form, string $label = 'Type the code shown'): str
             . '<input type="text" id="_cf_a" name="_cf_answer" inputmode="numeric" autocomplete="off" required>';
     }
 
-    return '<label for="_cf_a">' . htmlspecialchars($label, ENT_QUOTES) . '</label>'
-        . '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-        . '<img id="' . $imgId . '" src="' . APP_URL . '/captcha.php?f=' . $formEsc . '&amp;n=' . $nonce . '"'
-        . ' width="190" height="60" alt="Security code"'
+    $src = APP_URL . '/captcha.php?f=' . $formEsc . '&amp;n=';
+
+    return '<div class="cf-box"><label for="_cf_a">' . htmlspecialchars($label, ENT_QUOTES) . '</label>'
+        . '<div class="cf-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'
+        . '<img id="' . $imgId . '" src="' . $src . $nonce . '" width="190" height="60" alt="Security code"'
         . ' style="border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc">'
-        . '<button type="button" onclick="document.getElementById(\'' . $imgId . '\').src='
-        . '\'' . APP_URL . '/captcha.php?f=' . $formEsc . '&amp;n=\'+Date.now()"'
-        . ' style="border:1px solid #cbd5e1;background:#f1f5f9;border-radius:10px;padding:8px 12px;cursor:pointer"'
-        . ' title="Show a different code">&#x21bb;</button>'
+        . '<button type="button" onclick="document.getElementById(\'' . $imgId . '\').src=\'' . $src . '\'+Date.now()"'
+        . ' style="border:1px solid #cbd5e1;background:#f1f5f9;color:#0f2a3a;border-radius:10px;padding:10px 14px;cursor:pointer;font:inherit"'
+        . '>New code</button>'
         . '</div>'
-        . '<input type="text" id="_cf_a" name="_cf_answer" autocomplete="off" spellcheck="false"'
-        . ' maxlength="8" required placeholder="Enter the code above"'
-        . ' style="text-transform:uppercase;letter-spacing:2px">';
+        . '<input type="text" id="_cf_a" name="_cf_answer" autocomplete="off" autocapitalize="characters" spellcheck="false"'
+        . ' maxlength="8" required placeholder="Letters and digits from the picture"></div>';
 }
 
 /**
@@ -163,7 +254,7 @@ function captchaValidateSubmission(string $form, bool $expectCaptcha): string
         return 'Your session expired. Please reload the page and try again.';
     }
     $age = time() - (int)$issued;
-    if ($age < CAPTCHA_MIN_FILL_SECONDS) {
+    if ($age < (CAPTCHA_MIN_FILL_SECONDS[$form] ?? 2)) {
         captchaLogRejection($form, 'submitted_too_fast');
         return 'Your submission could not be verified. Please try again.';
     }

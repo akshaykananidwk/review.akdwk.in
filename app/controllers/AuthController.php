@@ -50,19 +50,14 @@ final class AuthController
 
         $pdo = getPDO();
 
-        // Bot protection. The honeypot and the fill-time check run on
-        // every attempt and cost a person nothing; the visible captcha
-        // appears per captchaRequiredForLogin() — by default only once
-        // attempts have started failing, so staff and customers signing
-        // in normally never meet one, while a script meets one on its
-        // third try and cannot get past it.
+        // Bot protection. The honeypot runs on every attempt and costs a
+        // person nothing. The visible captcha stays off on login unless an
+        // administrator switches it on (captchaRequiredForLogin()); password
+        // guessing is stopped by the lockout further down.
         $showCaptcha = captchaRequiredForLogin($pdo, $email);
         $captchaError = captchaValidateSubmission(CaptchaService::FORM_LOGIN, $showCaptcha);
         if ($captchaError !== '') {
             $error = $captchaError;
-            // Whatever happens, the next render offers a challenge, so a
-            // person is never stuck on a form they cannot satisfy.
-            $showCaptcha = captchaEnabled($pdo);
             require __DIR__ . '/../views/auth/login.php';
             return;
         }

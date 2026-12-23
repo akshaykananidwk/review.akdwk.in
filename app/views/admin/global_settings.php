@@ -53,19 +53,20 @@ require __DIR__ . '/partials/layout_head.php';
 
       <div style="grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:12px;margin-top:4px">
         <label style="font-size:1rem">🤖 Bot &amp; Spam Protection</label>
-        <div class="hint" style="margin-bottom:8px">Two invisible checks (a hidden honeypot field and a minimum form-fill time) always run on login, registration and password reset — they cost a real visitor nothing. The settings below control only the <strong>visible</strong> security code.</div>
+        <div class="hint" style="margin-bottom:8px">Two invisible checks (a hidden trap field and a minimum form-fill time) always run on login, registration and password reset. They cost a real visitor nothing. The settings below control only the <strong>visible</strong> security code (captcha), which almost nobody ever sees.</div>
       </div>
-      <div><label><input type="checkbox" name="captcha_enabled" value="1" <?= !empty($captchaEnabled) ? 'checked' : '' ?>> Show a security code (captcha)</label><div class="hint">Always shown on <strong>registration</strong>, <strong>forgot password</strong> and <strong>OTP / reset password</strong>. Unticking this leaves the two invisible checks running.</div></div>
+      <div><label><input type="checkbox" name="captcha_enabled" value="1" <?= !empty($captchaEnabled) ? 'checked' : '' ?>> Show a security code when something looks wrong</label><div class="hint">Shown only to someone who asks for an OTP too many times, or whose email address looks like it belongs to a robot (throw-away mailboxes, noreply@, bot@, random letters). Registration and login stay without a code for everybody else.</div></div>
+      <div><label>OTP requests before the code appears</label><input type="number" min="1" max="10" step="1" name="captcha_otp_requests_before" value="<?= (int)($captchaOtpRequests ?? 3) ?>"><div class="hint">Per email and per browser in one day. With <strong>3</strong>, the code appears on the 4th request.</div></div>
       <div>
         <label>Security code on login</label>
         <select name="captcha_login_mode">
-          <option value="after_failures" <?= ($captchaLoginMode ?? 'after_failures') === 'after_failures' ? 'selected' : '' ?>>Only after failed attempts (recommended)</option>
+          <option value="off" <?= ($captchaLoginMode ?? 'off') === 'off' ? 'selected' : '' ?>>Never on login (recommended)</option>
+          <option value="after_failures" <?= ($captchaLoginMode ?? '') === 'after_failures' ? 'selected' : '' ?>>Only after failed attempts</option>
           <option value="always" <?= ($captchaLoginMode ?? '') === 'always' ? 'selected' : '' ?>>Every time</option>
-          <option value="off" <?= ($captchaLoginMode ?? '') === 'off' ? 'selected' : '' ?>>Never on login</option>
         </select>
-        <div class="hint">Staff and clients share one login page, so <em>Every time</em> would show the code to staff as well. <em>Only after failed attempts</em> keeps normal sign-ins clean while a password-guessing script meets the code immediately and cannot get past it.</div>
+        <div class="hint">Password guessing is stopped without a code: 8 wrong passwords for one email lock that login for 15 minutes.</div>
       </div>
-      <div><label>Show it after how many failures</label><input type="number" min="1" max="10" step="1" name="captcha_login_failures_before" value="<?= (int)($captchaFailuresBefore ?? 2) ?>"><div class="hint">Counted per IP address and per email over 15 minutes. Only used by the <em>after failed attempts</em> mode.</div></div>
+      <div><label>Login: show it after how many failures</label><input type="number" min="1" max="10" step="1" name="captcha_login_failures_before" value="<?= (int)($captchaFailuresBefore ?? 2) ?>"><div class="hint">Only used by <em>Only after failed attempts</em>.</div></div>
       <div><label>Sign-up free validity (days)</label><input type="number" min="0" step="1" name="signup_subscription_trial_days" value="<?= (int)$signupSubscriptionTrialDays ?>"><div class="hint"><strong>0 = paid from day one</strong> — a new business must recharge before their QR works. This is the default. Set a number only if you deliberately want to run a trial; the homepage then says so automatically.</div></div>
       <div>
         <label>Default Welcome Standee Template</label>
@@ -237,10 +238,11 @@ require __DIR__ . '/partials/layout_head.php';
         <label>Customer Testimonials (JSON)</label>
         <textarea name="landing_testimonials" rows="8" style="font-family:monospace;font-size:.85rem"><?= htmlspecialchars(json_encode($landingTestimonials ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></textarea>
         <div class="hint">
-          JSON array. Each object: <code>{"name":"...", "business":"...", "quote":"...", "rating":5}</code>.
+          JSON array. Each object: <code>{"name":"...", "business":"...", "quote":"...", "rating":5, "confirmed":true}</code>.
+          <br><strong>Only entries with <code>"confirmed":true</code> appear on the home page.</strong> Set it when a real customer said it and agreed to be shown.
           <br>Example:
           <pre style="background:#0f172a;color:#f1f5f9;padding:8px;border-radius:8px;font-size:.78rem;overflow:auto">[
-  {"name":"Rohan Patel", "business":"Krishna Mobile Zone", "quote":"Reviews jumped from 60 to 280 in 2 months. Mind-blowing.", "rating":5}
+  {"name":"Rohan Patel", "business":"Krishna Mobile Zone", "quote":"Their own words.", "rating":5, "confirmed":false}
 ]</pre>
         </div>
       </div>

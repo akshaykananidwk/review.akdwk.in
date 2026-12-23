@@ -16,7 +16,7 @@ final class DashboardController
         $pdo = getPDO();
 
         $s = $pdo->prepare("
-            SELECT c.id, c.business_name, c.email, c.review_tone, c.wallet_balance, q.public_review_url, q.qr_image_path
+            SELECT c.id, c.business_name, c.email, c.google_place_id, c.review_tone, c.wallet_balance, q.public_review_url, q.qr_image_path
             FROM clients c
             LEFT JOIN client_qr_codes q ON q.client_id = c.id AND q.is_active = 1
             WHERE c.id = :id

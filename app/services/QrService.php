@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/QrEncoder.php';
+
 final class QrService
 {
     public static function createToken(int $length = 32): string
@@ -21,6 +23,11 @@ final class QrService
 
         // Ensure output extension is png even if caller sends something else.
         $normalizedOutput = preg_replace('/\.[a-zA-Z0-9]+$/', '.png', $outputFile) ?: ($outputFile . '.png');
+
+        // Made here: nothing to wait for, and the review link stays with us.
+        if (self::generateLocally($text, $normalizedOutput)) {
+            return;
+        }
 
         if (self::generateWithLocalPhpQrCode($text, $normalizedOutput)) {
             return;
@@ -814,6 +821,19 @@ final class QrService
 
         $cache[$cacheKey] = '';
         return '';
+    }
+
+    private static function generateLocally(string $text, string $outputFile): bool
+    {
+        if (!function_exists('imagecreate')) {
+            return false;
+        }
+        try {
+            QrEncoder::png($text, $outputFile);
+            return is_file($outputFile) && filesize($outputFile) > 0;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private static function generateWithLocalPhpQrCode(string $text, string $outputFile): bool

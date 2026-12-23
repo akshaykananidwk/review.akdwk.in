@@ -53,7 +53,8 @@ require __DIR__ . '/partials/layout_head.php';
         </select>
         <div class="hint">Changing category will load that category's facilities below.</div>
       </div>
-      <div><label>Google Place ID *</label><input name="google_place_id" value="<?= htmlspecialchars((string)$client['google_place_id']) ?>" required></div>
+      <div><label>Google Maps link or Place ID</label><input name="google_place_id" value="<?= htmlspecialchars((string)$client['google_place_id']) ?>">
+        <div class="hint">You can paste the link from Google Maps → your business → Share → Copy link.</div></div>
     </div>
 
     <div><label>Address *</label><textarea name="address" required><?= htmlspecialchars((string)$client['address']) ?></textarea></div>

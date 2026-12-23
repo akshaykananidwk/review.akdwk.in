@@ -252,7 +252,8 @@ from GitHub — no more ZIP uploads.
 
 ## Notes
 
-- QR generation tries `phpqrcode` then falls back to api.qrserver.com.
+- QR codes are made on this server (`app/services/QrEncoder.php`). `phpqrcode`
+  and api.qrserver.com are only used if that is impossible (no GD).
 - Standee uses TrueType fonts for big readable headings; drop a TTF into
   `public/lib/fonts/` if your server has no system fonts.
 - Public review page footer is dynamic — Powered by + Helpline are

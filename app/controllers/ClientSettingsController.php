@@ -7,6 +7,7 @@ require_once __DIR__ . '/../helpers/session_helper.php';
 require_once __DIR__ . '/../services/Logger.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
 require_once __DIR__ . '/../services/AiReviewService.php';
+require_once __DIR__ . '/../services/GooglePlaceService.php';
 
 final class ClientSettingsController
 {
@@ -37,7 +38,23 @@ final class ClientSettingsController
                 $seoKeywordsNormalized = $this->normalizeSeoKeywords($seoKeywordsRaw);
                 $selectedFacilities = (array)($_POST['facilities'] ?? []);
 
-                if ($businessName === '' || $address === '' || $categoryId <= 0 || $googlePlaceId === '') {
+                $placeError = '';
+                if (GooglePlaceService::looksLikeLink($googlePlaceId)) {
+                    $place = (new GooglePlaceService())->resolve($googlePlaceId);
+                    $placeError = $place['message'];
+                    $googlePlaceId = $place['place_id'];
+                }
+
+                if ($googlePlaceId === '') {
+                    // An empty field never removes a link that works.
+                    $kept = $pdo->prepare('SELECT google_place_id FROM clients WHERE id = :id');
+                    $kept->execute([':id' => $clientId]);
+                    $googlePlaceId = (string)$kept->fetchColumn();
+                }
+
+                if ($placeError !== '') {
+                    $error = $placeError;
+                } elseif ($businessName === '' || $address === '' || $categoryId <= 0) {
                     $error = 'Please fill all required fields.';
                 } else {
                     try {
