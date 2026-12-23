@@ -11,6 +11,13 @@ final class AiReviewService
      */
     public const BUFFER_TARGET = 10;
 
+    /**
+     * No more than this many unposted texts per client, those kept for a
+     * customer included. People who only look must not cost AI calls
+     * without end.
+     */
+    public const MAX_UNUSED = 30;
+
     /** Longest customer text that is sent for a spelling check. */
     public const POLISH_MAX_CHARS = 1500;
 
@@ -217,11 +224,21 @@ final class AiReviewService
         return null;
     }
 
+    /**
+     * Texts that the next customer can get. One that is kept for somebody
+     * who is still reading it does not count, up to MAX_UNUSED.
+     */
     private function getUnusedCount(int $clientId): int
     {
-        $s = $this->pdo->prepare("SELECT COUNT(*) c FROM pre_generated_reviews WHERE client_id = :id AND status = 'unused'");
+        $s = $this->pdo->prepare("
+            SELECT COUNT(*) AS total, COALESCE(SUM(held_until > NOW()), 0) AS held
+            FROM pre_generated_reviews
+            WHERE client_id = :id AND status = 'unused'
+        ");
         $s->execute([':id' => $clientId]);
-        return (int)($s->fetch()['c'] ?? 0);
+        $row = $s->fetch();
+        $total = (int)$row['total'];
+        return $total >= self::MAX_UNUSED ? $total : $total - (int)$row['held'];
     }
 
     private function getClientContext(int $clientId): ?array

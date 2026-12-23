@@ -59,8 +59,9 @@ The system now runs on a pure wallet/credit model — there is no quota.
 - Set **Price per Review** and **Sign-up Bonus Amount** in Global Settings.
 - New registrations are auto-credited the sign-up bonus, which is logged
   in `wallet_transactions` (source `signup_bonus`).
-- Every 5-star Google redirect deducts `price_per_review` credits and
-  writes a `review_deduction` ledger entry.
+- `price_per_review` credits are deducted when the customer presses the
+  Google button, once per visit, with a `review_deduction` ledger entry.
+  Opening, rating and refreshing are free (`ReviewDeliveryService`).
 - Admin top-ups & deductions write `admin_topup` / `admin_deduct` entries
   with the responsible admin id captured.
 - All movements are visible to the client at `/client_wallet.php` and to
@@ -190,7 +191,11 @@ drops its own tables.
 
 ## Ready Review Texts
 
-Ten unused texts are kept ready per business. They are topped up right after
+A text that is shown is kept for that visit for 30 minutes, and the same
+browser gets it again after a refresh. It is used up when the customer presses
+the Google button; otherwise it goes to a later customer.
+
+Ten free texts are kept ready per business. They are topped up right after
 every delivery, once the customer has the answer, and by the scheduled job.
 When none is left, one is written while the customer waits (at most about
 eight seconds); if the AI does not answer either, the box stays empty and the
@@ -212,7 +217,7 @@ customer writes in their own words.
 ## Pricing model (paid platform)
 
 The platform is paid from day one. A new business registers, recharges
-their wallet, and one credit is consumed per review delivered. There is
+their wallet, and one credit is consumed per press of the Google button. There is
 no free tier and no location-based free offer — the Devbhumi Dwarka
 offer and its `special_district_*` settings were removed in
 `2026_11_18_platform_is_paid_remove_free_offers.sql`.

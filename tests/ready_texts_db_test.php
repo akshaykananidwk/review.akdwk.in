@@ -19,7 +19,8 @@ $pdo->exec("
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         client_id BIGINT UNSIGNED NOT NULL,
         review_text TEXT NOT NULL,
-        status VARCHAR(20) NOT NULL DEFAULT 'unused'
+        status VARCHAR(20) NOT NULL DEFAULT 'unused',
+        held_until DATETIME NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 ");
 $pdo->exec("INSERT INTO pre_generated_reviews (client_id, review_text) VALUES (7, 'one'), (7, 'two')");

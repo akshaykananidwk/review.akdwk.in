@@ -110,12 +110,13 @@ require __DIR__ . '/partials/layout_head.php';
 
 <div class="card">
   <h3>Recent Review Activity</h3>
+  <p class="small-note">A credit is used only when the customer presses the Google button. Opening or refreshing the page is free.</p>
   <div style="overflow:auto">
     <table>
-      <thead><tr><th>Sr. No.</th><th>Rating</th><th>Flow</th><th>Review Text</th><th>Created At</th><th>Completed At</th></tr></thead>
+      <thead><tr><th>Sr. No.</th><th>Rating</th><th>Flow</th><th>Review Text</th><th>Credit</th><th>Created At</th><th>Google opened</th></tr></thead>
       <tbody>
         <?php if (empty($recentActivities)): ?>
-          <tr><td colspan="6">No review activity yet.</td></tr>
+          <tr><td colspan="7">No review activity yet.</td></tr>
         <?php else: ?>
           <?php $srNo = (int)$srStart; foreach ($recentActivities as $row): ?>
             <tr>
@@ -123,8 +124,9 @@ require __DIR__ . '/partials/layout_head.php';
               <td><?= htmlspecialchars((string)$row['customer_rating']) ?></td>
               <td><?= htmlspecialchars((string)$row['flow_type']) ?></td>
               <td style="max-width:380px;white-space:normal"><?= htmlspecialchars((string)($row['review_text'] ?? '-')) ?></td>
+              <td><?= (int)$row['credits_used'] ?></td>
               <td><?= htmlspecialchars((string)$row['created_at']) ?></td>
-              <td><?= htmlspecialchars((string)$row['completed_at']) ?></td>
+              <td><?= $row['flow_type'] === 'google_redirect' ? htmlspecialchars((string)($row['completed_at'] ?? 'No')) : '' ?></td>
             </tr>
           <?php endforeach; ?>
         <?php endif; ?>

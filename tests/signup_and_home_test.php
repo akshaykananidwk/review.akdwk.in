@@ -178,9 +178,9 @@ TestRunner::same('prices are written the Indian way', ['500', '1,000', '99,999',
 $review = TestRunner::source('app/controllers/PublicReviewController.php');
 $deliver = TestRunner::between($review, 'public function getPositiveReviewAjax', 'private function topUpTexts');
 TestRunner::ok('the delivery method was found', $deliver !== '');
-TestRunner::ok('an empty store is answered by writing a text now', (bool)preg_match('/allocateAndBillReview\(.*?\)\s*\?\? \$this->writeAndAllocateNow\(/s', $deliver));
+TestRunner::ok('an empty store is answered by writing a text now', (bool)preg_match('/->hold\(.*?\)\s*\?\? \$this->writeAndHoldNow\(/s', $deliver));
 TestRunner::same('the store is topped up after both kinds of answer', 2, preg_match_all('/finishResponse\(.*?\)\);\s*\$this->topUpTexts\(/s', $deliver));
-$now = TestRunner::between($review, 'private function writeAndAllocateNow', 'private function allocateAndBillReview');
-TestRunner::ok('no text is written for a business that cannot pay', strpos($now, 'InsufficientCreditsException(') !== false && strpos($now, 'InsufficientCreditsException(') < strpos($now, 'fillIfFree('));
+$now = TestRunner::between($review, 'private function writeAndHoldNow', 'public function markReviewUsedAjax');
+TestRunner::ok('no text is shown or written for a business that cannot pay', strpos($deliver, '->canPay(') !== false && strpos($deliver, '->canPay(') < strpos($deliver, '->hold('));
 TestRunner::ok('the wait has an end', str_contains($now, 'self::WRITE_NOW_SECONDS'));
 TestRunner::ok('browsers keep the script file', str_contains(TestRunner::source('public/.htaccess'), 'ExpiresByType text/javascript'));

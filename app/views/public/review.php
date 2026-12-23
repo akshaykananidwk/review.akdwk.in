@@ -117,11 +117,14 @@ async function post(data){
   if(!r.ok){throw new Error(parsed.message||'Server returned HTTP '+r.status);}
   return parsed;
 }
-// Fire-and-forget: still delivered while the browser moves on to Google.
+// Nothing waits for this, and it is delivered even while the browser moves
+// on to Google. Returns a function that sends it once more if no answer has
+// come by then; the server counts a visit only once.
 function track(data){
   const fd=new FormData();Object.keys(data).forEach(k=>fd.append(k,data[k]));fd.append('csrf_token',csrfToken);
-  try{if(navigator.sendBeacon&&navigator.sendBeacon('review_api.php',fd))return;}catch{}
-  fetch('review_api.php',{method:'POST',body:fd,keepalive:true}).catch(()=>{});
+  let arrived=false;
+  fetch('review_api.php',{method:'POST',body:fd,keepalive:true}).then(r=>{arrived=r.ok;}).catch(()=>{});
+  return()=>{if(!arrived)try{navigator.sendBeacon('review_api.php',fd);}catch{}};
 }
 function setStars(r){qa('.star').forEach(b=>b.classList.toggle('active',Number(b.dataset.rating)<=r));}
 function refreshEditor(){
@@ -154,9 +157,8 @@ qa('.star').forEach(btn=>btn.addEventListener('click',async()=>{
     googleUrl=p.google_review_url;readyText=(p.review_text||'').trim();
     reviewText.value=readyText;undoText=null;busy=false;show(posBox,true);refreshEditor();
     showOk(readyText?'Review text is ready.':(p.message||'Please share your experience in your own words on Google.'));
-    // The review is now allocated to this session. Lock the stars so a
-    // stray tap cannot downgrade a delivered review (which would force a
-    // refund and waste the buffered text).
+    // This text is now kept for this visit. Lock the stars so that a stray
+    // tap cannot make it disappear while the customer reads.
     qa('.star').forEach(b=>{b.disabled=true;b.style.cursor='default';});
   }catch(e){
     showErr((e&&e.message)?e.message:'Unable to load review. Please try again.');
@@ -206,18 +208,17 @@ postBtn.addEventListener('click',async()=>{
   const t=reviewText.value.trim();
   busy=true;refreshEditor();
   const copied=t===''?true:await copyReview(t);
-  // Completion tracking only — the visit was already billed server-side
-  // when the review step opened, and nothing here may hold the customer up.
-  track({action:'mark_review_used',session_uuid:sessionUuid,review_text:t});
   if(!copied&&!copyWarned){
     // Tell them once, then let the next tap go through regardless.
     copyWarned=true;busy=false;refreshEditor();
     showErr('Your phone did not allow copying. Hold the text above to copy it, then tap the button again.');
     return;
   }
+  // Google opens now, so this is where the business pays for the review.
+  const again=track({action:'mark_review_used',session_uuid:sessionUuid,review_text:t});
   postBtn.textContent='Opening Google…';
   if(t!==''&&copied)showOk('Copied. On Google, choose your stars and paste the text.');
-  setTimeout(()=>location.href=googleUrl,t===''?200:900);
+  setTimeout(()=>{again();location.href=googleUrl;},t===''?400:900);
 });
 // Coming back from Google: make the page usable again.
 window.addEventListener('pageshow',e=>{if(e.persisted){busy=false;refreshEditor();}});

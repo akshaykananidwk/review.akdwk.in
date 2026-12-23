@@ -100,15 +100,15 @@ ob_start();
 <p>The service is paid, and works like a mobile recharge:</p>
 <ul>
   <li>You top up your wallet with <strong>credits</strong>.</li>
-  <li><strong>One credit is used each time a customer is served a ready review.</strong> Collecting private 1–3 star feedback costs nothing.</li>
+  <li><strong>One credit is used each time a customer presses the button that opens Google.</strong> Opening or refreshing the review page, and collecting private 1–3 star feedback, costs nothing.</li>
   <li>Each recharge also carries <strong>validity days</strong>. While your plan is valid your QR works; when it lapses, scanning stops until you recharge. Recharging while still valid adds to the remaining days rather than replacing them.</li>
   <li>Prices are shown in Indian Rupees on the recharge page and may change; a change never affects credits you have already bought.</li>
   <li>Credits have no cash value, cannot be transferred between accounts, and cannot be exchanged for money.</li>
 </ul>
 <p>
-  If a customer is shown review text and then abandons the page, the credit is still used — the
-  service was delivered. If a customer drops their rating to 1–3 stars after text was shown, the
-  credit is returned to your wallet automatically.
+  If a customer is shown review text and leaves without pressing that button, no credit is used.
+  Once Google has opened the credit is used, also if the customer then decides not to post: we
+  cannot see what happens on Google.
 </p>
 
 <h2 id="refund">5. Refunds</h2>

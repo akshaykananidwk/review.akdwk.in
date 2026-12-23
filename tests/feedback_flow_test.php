@@ -51,7 +51,7 @@ TestRunner::ok(
     'it appends praise about the staff to short texts'
 );
 $polishApi = TestRunner::between($controller, 'public function polishReviewAjax', 'public function submitFeedbackAjax');
-TestRunner::ok('the correction needs an already billed visit', str_contains($polishApi, 'sessionAlreadyBilled'));
+TestRunner::ok('the correction needs a business that can pay', str_contains($polishApi, '->canPay('));
 TestRunner::ok('the correction is rate limited', str_contains($polishApi, "enforcePublicRateLimit('review_polish'"));
 
 // ---------------------------------------------------------------------

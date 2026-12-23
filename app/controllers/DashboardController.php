@@ -57,7 +57,9 @@ final class DashboardController
             ? "COALESCE(NULLIF(rs.customer_review_text, ''), pgr.review_text)"
             : 'pgr.review_text';
         $recentStmt = $pdo->prepare("
-            SELECT rs.customer_rating, rs.flow_type, rs.created_at, rs.completed_at, {$textColumn} AS review_text
+            SELECT rs.customer_rating, rs.flow_type, rs.created_at, rs.completed_at, {$textColumn} AS review_text,
+                   (SELECT COALESCE(SUM(CASE WHEN w.txn_type = 'debit' THEN w.amount ELSE -w.amount END), 0)
+                    FROM wallet_transactions w WHERE w.related_review_session_id = rs.id) AS credits_used
             FROM review_sessions rs
             LEFT JOIN pre_generated_reviews pgr ON pgr.id = rs.used_pre_generated_review_id
             WHERE rs.client_id = :id
