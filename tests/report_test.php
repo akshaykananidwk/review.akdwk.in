@@ -61,10 +61,11 @@ TestRunner::same('no date in the future', '2026-12-24', $report->period('custom'
 TestRunner::same('nonsense falls back to 30 days', '30days', $report->period("x' OR 1")['key']);
 
 // What the owner is told
-$source = static fn(int $visitors, int $form, int $joined): array => ['visitors' => $visitors, 'views' => $visitors, 'form' => $form, 'joined' => $joined, 'paid' => 0, 'income' => 0];
+$source = static fn(int $visitors, int $form, int $joined, int $paid = 0): array => ['visitors' => $visitors, 'views' => $visitors, 'form' => $form, 'joined' => $joined, 'paid' => $paid, 'income' => 0];
 $noScans = ['steps' => ['people' => 0, 'rated' => 0, 'happy' => 0, 'google' => 0]];
 $titles = static fn(array $sources, array $qr, array $call): string => implode(' | ', array_column(ReportService::advice(['sources' => $sources], $qr, $call), 'title'));
 TestRunner::ok('the best source comes first', str_starts_with($titles(['WhatsApp' => $source(100, 30, 8), 'Instagram' => $source(500, 40, 10)], $noScans, []), 'સૌથી સારું પરિણામ: WhatsApp'));
+TestRunner::ok('a source that pays beats one that only registers', str_starts_with($titles(['WhatsApp' => $source(100, 30, 8), 'Google search' => $source(500, 40, 3, 3)], $noScans, []), 'સૌથી સારું પરિણામ: Google search'));
 TestRunner::ok('visitors but no sign-ups is said', str_contains($titles(['Facebook' => $source(80, 5, 0)], $noScans, []), 'કોઈ જોડાતું નથી'));
 TestRunner::ok('three visitors are no basis for advice', !str_contains($titles(['WhatsApp' => $source(3, 1, 1)], $noScans, []), 'સૌથી સારું'));
 TestRunner::ok('an empty site gives no error', $titles([], $noScans, []) !== '');

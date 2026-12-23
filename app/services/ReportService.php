@@ -331,8 +331,10 @@ final class ReportService
             if ($name === VisitService::DIRECT || $s['visitors'] < 20) {
                 continue;
             }
-            if ($s['joined'] > 0 && ($best === null || $s['joined'] / $s['visitors'] > $best[1])) {
-                $best = [$name, $s['joined'] / $s['visitors'], $s];
+            // Who paid counts first; joining alone only decides when nobody did.
+            $rate = [$s['paid'] / $s['visitors'], $s['joined'] / $s['visitors']];
+            if ($s['joined'] > 0 && ($best === null || $rate > $best[1])) {
+                $best = [$name, $rate, $s];
             }
             if ($s['joined'] === 0 && $s['visitors'] >= 50) {
                 $nobodyJoined[] = "{$name} ({$s['visitors']} લોકો)";
@@ -342,7 +344,8 @@ final class ReportService
             $out[] = ['title' => 'અહીંથી લોકો આવે છે, પણ કોઈ જોડાતું નથી', 'text' => implode(', ', $nobodyJoined) . '. ત્યાં મૂકેલી પોસ્ટ કે જાહેરાતનું લખાણ બદલી જુઓ, અને લિંક સીધી Register પેજની આપો.'];
         }
         if ($best !== null) {
-            array_unshift($out, ['title' => "સૌથી સારું પરિણામ: {$best[0]}", 'text' => "{$best[2]['visitors']} લોકોમાંથી {$best[2]['joined']} બિઝનેસ જોડાયા. વધારે મહેનત અહીં કરવા જેવી છે."]);
+            $paid = $best[2]['paid'] > 0 ? "{$best[2]['paid']} એ પૈસા ભર્યા" : 'હજી કોઈએ પૈસા ભર્યા નથી';
+            array_unshift($out, ['title' => "સૌથી સારું પરિણામ: {$best[0]}", 'text' => "{$best[2]['visitors']} લોકોમાંથી {$best[2]['joined']} બિઝનેસ જોડાયા, {$paid}. વધારે મહેનત અહીં કરવા જેવી છે."]);
         }
 
         $form = array_sum(array_column($web['sources'], 'form'));
