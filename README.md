@@ -177,6 +177,27 @@ drops its own tables.
 - Visible FAQ section is driven by the `landing_faqs` JSON setting
   (defaults included); the promo strip by `landing_offer_enabled` /
   `landing_offer_text`.
+- The list of functions on the home page comes from
+  `app/helpers/site_features.php`. The number shown is counted from that
+  list, so add a function there when the software gets a new one.
+- A testimonial appears only with `"confirmed": true` in the
+  `landing_testimonials` JSON.
+- The 3D shop counter is `public/assets/scene3d.js` (plain WebGL, no
+  library). It loads after everything else; phones that cannot show it keep
+  the still picture. After changing the scene, make the pictures again:
+  `node tools/render_3d_images.js <site url> public/assets/3d`.
+- Fonts are served from `public/assets/fonts/`, never from a font service.
+
+## Sign-up, Login and the Security Code
+
+- Sign-up is two short steps. The answer is sent as soon as the account is
+  saved; the WhatsApp welcome and the AI reviews follow after it.
+- The owner may paste a Google Maps link, a Place ID, or choose to add the
+  link later. Until then the QR code opens the shop on Google Maps.
+- The security code (captcha) appears only for the fourth OTP request in a
+  day, for an address that looks automated
+  (`app/helpers/bot_email_helper.php`), and for the sixth new account from
+  one network in an hour. Review pages never show one.
 - `public/robots.txt` + `public/sitemap.php` (submit the sitemap URL in
   Google Search Console).
 

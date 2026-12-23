@@ -256,12 +256,17 @@ require __DIR__ . '/../partials/auth_side.php';
       try{sessionStorage.removeItem(KEY);}catch(e){}
       location.replace(r.redirect||'dashboard.php');return;
     }
-    // A page that was open for a very long time only needs fresh hidden
-    // fields. That happens by itself; the person just waits a moment.
-    if(r.hidden&&!r.captcha&&!retried){retried=true;setTimeout(send,2300);return;}
+    // The form was sent too quickly, or the page had been open for a very
+    // long time. Both settle by themselves; the person waits a moment.
+    if('captcha' in r&&!r.captcha&&!retried){retried=true;setTimeout(send,2300);return;}
     wait(false);
-    $('captchaSlot').innerHTML=r.captcha||'';
-    var fields=r.fields||{},first=null;
+    var slot=$('captchaSlot'),fields=r.fields||{},first=null;
+    slot.innerHTML=r.captcha||'';
+    if(r.captcha&&$('_cf_a')){
+      var why=document.createElement('p');why.className='wrong';why.setAttribute('role','alert');why.textContent=fields.form||'';
+      slot.firstElementChild.append(why);
+      $('_cf_a').focus();return;
+    }
     Object.keys(fields).forEach(function(name){
       var el=form.querySelector('[name="'+name+'"]');
       if(name==='form'||!el){note.textContent=fields[name];return;}
@@ -273,7 +278,6 @@ require __DIR__ . '/../partials/auth_side.php';
       var a=document.createElement('a');a.href=r.login;a.textContent='Go to login';a.style.color='inherit';
       note.append(' ',a);
     }
-    if(r.captcha&&$('_cf_a')){$('_cf_a').focus();return;}
     if(first&&first.closest('[data-step="1"]')&&step===2)show(1,false);
     if(first){first.focus();if(r.login)scrollTo(0,0);}else scrollTo(0,0);
   }

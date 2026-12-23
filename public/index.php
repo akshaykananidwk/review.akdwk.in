@@ -284,7 +284,8 @@ $jsonLd = [
       .hero .text{display:contents}
       .hero h1{margin-top:24px}
       .hero .scene{order:1;width:min(100%,380px);margin:14px auto 0}
-      .hero .numbers{order:2;margin:14px 0 26px;justify-content:space-between}
+      .hero .numbers{order:2;margin:14px 0 26px;flex-wrap:nowrap;gap:18px}
+      .hero .numbers li{flex:1 1 0}
       .hero .film{order:1;margin:26px 0 8px}
       .hero .numbers b{font-size:1.7rem}
       .hero .numbers span{font-size:.9rem}
@@ -364,9 +365,9 @@ $jsonLd = [
     .plan.best h3{color:#fff}
     .plan.best li{border-color:rgba(255,255,255,.28)}
     @media (max-width:899px){
-      .plans{grid-template-columns:1fr 1fr;gap:26px 12px;margin-top:34px}
-      .plan{padding:20px 16px 18px}
-      .plan .price{font-size:2rem}
+      .plans{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 12px;margin-top:34px}
+      .plan{padding:20px clamp(10px,4vw,16px) 18px}
+      .plan .price{font-size:clamp(1.6rem,8vw,2rem)}
       .plan .btn{padding:8px}
     }
     .plan .tag{align-self:flex-start;margin:-40px 0 8px;white-space:nowrap;padding:4px 13px;border-radius:8px;background:var(--gold);color:#2b1c00;font-weight:600}

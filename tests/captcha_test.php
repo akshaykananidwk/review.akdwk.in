@@ -132,9 +132,15 @@ $post($F, 6, $code, 'http://spam.example');
 TestRunner::ok('the honeypot catches a blind form-filler',
     captchaValidateSubmission($F, true) !== '');
 
-$code = CaptchaService::issue($F);
-$post($F, 0, $code);
-TestRunner::ok('an instant submission is rejected', captchaValidateSubmission($F, true) !== '');
+$R = CaptchaService::FORM_REGISTER;
+$code = CaptchaService::issue($R);
+$post($R, 0, $code);
+TestRunner::ok('an instant submission is rejected', captchaValidateSubmission($R, true) !== '');
+
+// A browser fills in a saved password by itself: signing in can be one
+// tap, and that person must not be told to try again.
+$post($F, 0, null);
+TestRunner::same('an instant login is fine', '', captchaValidateSubmission($F, false));
 
 $code = CaptchaService::issue($F);
 $_POST = ['_cf_t' => (string)(time() - 30), '_cf_s' => 'forged', '_cf_website' => '', '_cf_answer' => $code];
@@ -153,8 +159,12 @@ TestRunner::ok('no challenge issued means refusal, not a free pass',
     'a script that never loads the image must not sail through');
 
 $code = CaptchaService::issue($F);
-$post($F, 7200, $code);
-TestRunner::ok('a form left open for hours is rejected', captchaValidateSubmission($F, true) !== '');
+$post($F, 86400, $code);
+TestRunner::ok('a form left open for a day is rejected', captchaValidateSubmission($F, true) !== '');
+TestRunner::ok('and its hidden fields count as expired', captchaFieldsExpired($F));
+$post($F, 7200, null);
+TestRunner::same('a form left open for two hours still works', '', captchaValidateSubmission($F, false));
+TestRunner::ok('and its hidden fields stay usable', !captchaFieldsExpired($F));
 
 // With the visible captcha switched off the invisible layers remain.
 $post($F, 6, null);
@@ -212,13 +222,26 @@ TestRunner::same(
     substr_count($reset, 'captchaValidateSubmission')
 );
 
-// Login is adaptive by default, because staff and clients share one
-// page — "always on" would mean showing it to staff on every sign-in.
+// The owner asked for a captcha only around OTP requests and automated
+// addresses. Guessing passwords is stopped by the lockout instead.
 TestRunner::ok(
-    'login defaults to showing the code only after failures',
-    str_contains($helper, "getSystemSetting(\$pdo, 'captcha_login_mode', 'after_failures')"),
+    'login shows no code unless an administrator asks for it',
+    str_contains($helper, "getSystemSetting(\$pdo, 'captcha_login_mode', 'off')"),
     ''
 );
+TestRunner::ok(
+    'the login lockout that replaces it is still there',
+    str_contains(TestRunner::source('app/controllers/AuthController.php'), 'LOGIN_MAX_PER_EMAIL')
+        && str_contains(TestRunner::source('app/controllers/AuthController.php'), "rateLimitPeek('login:email'"),
+    ''
+);
+foreach (['app/views/client/register.php' => 'captchaWidget(', 'app/views/auth/forgot_password.php' => 'if ($showCaptcha)'] as $view => $needle) {
+    TestRunner::ok(
+        basename($view) . ' shows the code only when it is asked for',
+        str_contains(TestRunner::source($view), $needle) === ($needle !== 'captchaWidget('),
+        ''
+    );
+}
 TestRunner::ok(
     'the login mode counts both IP and email failures',
     str_contains($helper, "rateLimitPeek('login:ip'") && str_contains($helper, "rateLimitPeek('login:email'"),

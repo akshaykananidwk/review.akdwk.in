@@ -85,7 +85,7 @@ const objects = {
       c.style.cssText = `position:fixed;left:0;top:0;width:${w * 2}px;height:${h * 2}px`;
       document.body.appendChild(c);
       const s = new K.Stage(c, Object.assign({ keep: true, sharp: 1 }, options));
-      if (build) new Function('return ' + build)()(s, K.kit); else K.scenes.counter(s);
+      if (build) new Function('return ' + build)()(s, K.kit); else K.scenes.counter(s).forEach((step) => step());
       s.resize(); s.draw(yaw, pitch, 0);
       const small = document.createElement('canvas'); small.width = w; small.height = h;
       const g = small.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h);

@@ -21,6 +21,12 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
 
+// The tests print as they go. With cookies a session could no longer be
+// started by then, and everything that depends on one would be skipped.
+ini_set('session.use_cookies', '0');
+ini_set('session.use_only_cookies', '0');
+ini_set('session.cache_limiter', '');
+
 $filter = $argv[1] ?? '';
 $files = glob(__DIR__ . '/*_test.php') ?: [];
 sort($files);

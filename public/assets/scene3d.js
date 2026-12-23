@@ -160,16 +160,18 @@
   function program(gl, vs, fs) {
     var pr = gl.createProgram();
     [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(function (x) {
-      var s = gl.createShader(x[0]); gl.shaderSource(s, x[1]); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader');
-      gl.attachShader(pr, s);
+      var s = gl.createShader(x[0]); gl.shaderSource(s, x[1]); gl.compileShader(s); gl.attachShader(pr, s);
     });
     gl.bindAttribLocation(pr, 0, 'p'); gl.bindAttribLocation(pr, 1, 'n'); gl.bindAttribLocation(pr, 2, 't');
     gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link');
-    var u = {}, count = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS);
-    for (var i = 0; i < count; i++) { var name = gl.getActiveUniform(pr, i).name; u[name] = gl.getUniformLocation(pr, name); }
-    return { id: pr, u: u };
+    return { id: pr, u: null };
+  }
+  // Asking for the result makes the page wait for the graphics driver, so
+  // that is done last, when it has long finished in the background.
+  function finish(gl, pr) {
+    if (!gl.getProgramParameter(pr.id, gl.LINK_STATUS)) throw new Error('The 3D shaders do not work here');
+    pr.u = {};
+    for (var i = gl.getProgramParameter(pr.id, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { var name = gl.getActiveUniform(pr.id, i).name; pr.u[name] = gl.getUniformLocation(pr.id, name); }
   }
 
   /* ------------------------------------------------------- the renderer */
@@ -215,6 +217,7 @@
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
   };
   Stage.prototype.draw = function (yaw, pitch, time) {
+    if (!this.main.u) { finish(this.gl, this.main); finish(this.gl, this.depth); }
     var gl = this.gl, me = this, W = this.canvas.width, H = this.canvas.height, root = mul(turnX(pitch), turnY(yaw));
     var at = this.o.at || [0, 1.3, 0], eye = this.o.eye || [0, 2.15, 9.4];
     // The stars hang high up; their shadows would look like stains on the card.
@@ -305,24 +308,30 @@
   function plate(w, h, r) { return solid(rectangle(w, h, r), 0.012, 0.004); }
 
   /* --------------------------------------------------------- the scenes */
+  // Each scene is a list of small steps. The page runs them one at a time,
+  // so a tap never has to wait for the whole scene to be built.
   var scenes = {
     counter: function (s) {
-      s.add(disc(2.16, 0.2, 0.07), LOOK.rim, move(0, -0.42, 0));
-      s.add(disc(2.0, 0.26, 0.08), LOOK.counter, move(0, -0.26, 0));
       var lean = chain(move(-0.42, 0, -0.18), turnY(0.13), turnX(-0.1));
-      s.add(solid(rectangle(1.86, 2.62, 0.13), 0.12, 0.045), LOOK.paper, mul(lean, move(0, 1.36, 0)));
-      s.add(plate(1.74, 2.46, 0.09), printed(LOOK.paper, prints.standee()), mul(lean, move(0, 1.36, 0.063)));
-      s.add(solid(rectangle(1.5, 0.2, 0.08), 0.62, 0.05), LOOK.rim, chain(move(-0.42, 0.1, -0.14), turnY(0.13)));
       var phone = function (t) { return chain(move(1.12, 1.02 + Math.sin(t * 1.1) * 0.045, 0.78), turnY(-0.3), turnZ(-0.085), turnX(-0.07)); };
-      s.add(solid(rectangle(0.92, 1.86, 0.16), 0.11, 0.045), LOOK.dark, phone);
-      s.add(plate(0.84, 1.76, 0.12), printed(LOOK.dark, prints.phone(), 0.55), function (t) { return mul(phone(t), move(0, 0, 0.056)); });
       var report = function (t) { return chain(move(-1.42, 0.62 + Math.sin(t * 0.9 + 2) * 0.05, 0.98), turnY(0.42), turnZ(0.07)); };
-      s.add(solid(outline([[-0.42, -0.3], [-0.26, -0.3], [-0.34, -0.6], [0.12, -0.3], [0.42, -0.3], [0.42, 0.3], [-0.42, 0.3]], [0.13, 0.02, 0.07, 0.02, 0.13, 0.13, 0.13], 5), 0.13, 0.035), LOOK.leaf, report);
-      s.add(plate(0.7, 0.5, 0.09), printed(LOOK.leaf, prints.report(), 0.35), function (t) { return mul(report(t), move(0, 0, 0.066)); });
-      var gold = solid(starOutline(0.36, 0.185), 0.11, 0.05, 0.09);
-      [[-1.62, 2.18, 0.3, 0.92], [-1.0, 2.92, 0.1, 1.0], [-0.1, 3.2, 0.0, 1.16], [0.82, 2.96, 0.12, 1.0], [1.5, 2.36, 0.34, 0.92]].forEach(function (p, k) {
-        s.add(gold, LOOK.gold, function (t) { return chain(move(p[0], p[1] + Math.sin(t * 1.3 + k * 0.8) * 0.05, p[2]), turnY(Math.sin(t * 0.8 + k) * 0.35 + (2 - k) * 0.1), turnZ((2 - k) * 0.13), size(p[3])); });
-      });
+      return [
+        function () { s.add(disc(2.16, 0.2, 0.07), LOOK.rim, move(0, -0.42, 0)); },
+        function () { s.add(disc(2.0, 0.26, 0.08), LOOK.counter, move(0, -0.26, 0)); },
+        function () { s.add(solid(rectangle(1.86, 2.62, 0.13), 0.12, 0.045), LOOK.paper, mul(lean, move(0, 1.36, 0))); },
+        function () { s.add(plate(1.74, 2.46, 0.09), printed(LOOK.paper, prints.standee()), mul(lean, move(0, 1.36, 0.063))); },
+        function () { s.add(solid(rectangle(1.5, 0.2, 0.08), 0.62, 0.05), LOOK.rim, chain(move(-0.42, 0.1, -0.14), turnY(0.13))); },
+        function () { s.add(solid(rectangle(0.92, 1.86, 0.16), 0.11, 0.045), LOOK.dark, phone); },
+        function () { s.add(plate(0.84, 1.76, 0.12), printed(LOOK.dark, prints.phone(), 0.55), function (t) { return mul(phone(t), move(0, 0, 0.056)); }); },
+        function () { s.add(solid(outline([[-0.42, -0.3], [-0.26, -0.3], [-0.34, -0.6], [0.12, -0.3], [0.42, -0.3], [0.42, 0.3], [-0.42, 0.3]], [0.13, 0.02, 0.07, 0.02, 0.13, 0.13, 0.13], 5), 0.13, 0.035), LOOK.leaf, report); },
+        function () { s.add(plate(0.7, 0.5, 0.09), printed(LOOK.leaf, prints.report(), 0.35), function (t) { return mul(report(t), move(0, 0, 0.066)); }); },
+        function () {
+          var gold = solid(starOutline(0.36, 0.185), 0.11, 0.05, 0.09);
+          [[-1.62, 2.18, 0.3, 0.92], [-1.0, 2.92, 0.1, 1.0], [-0.1, 3.2, 0.0, 1.16], [0.82, 2.96, 0.12, 1.0], [1.5, 2.36, 0.34, 0.92]].forEach(function (p, k) {
+            s.add(gold, LOOK.gold, function (t) { return chain(move(p[0], p[1] + Math.sin(t * 1.3 + k * 0.8) * 0.05, p[2]), turnY(Math.sin(t * 0.8 + k) * 0.35 + (2 - k) * 0.1), turnZ((2 - k) * 0.13), size(p[3])); });
+          });
+        }
+      ];
     }
   };
 
@@ -332,7 +341,9 @@
     canvas.setAttribute('aria-hidden', 'true');
     holder.appendChild(canvas);
     var small = window.matchMedia('(max-width:760px)').matches;
-    try { stage = new Stage(canvas, { sharp: small ? 1.75 : 2 }); scenes.counter(stage); } catch (e) { canvas.remove(); return; }
+    var steps, ready = false;
+    try { stage = new Stage(canvas, { sharp: small ? 1.75 : 2 }); } catch (e) { canvas.remove(); return; }
+    steps = scenes.counter(stage);
 
     var slow = 0, yaw = 0, pitch = 0, wantYaw = 0, wantPitch = 0, spin = 0, held = null, visible = true, last = 0, born = 0, dead = false;
     function frame(now) {
@@ -354,7 +365,8 @@
       if (!held) { wantYaw += spin * step; spin *= Math.pow(0.08, step); if (Math.abs(spin) < 0.05) wantYaw *= Math.pow(0.55, step); }
       yaw += (wantYaw + Math.sin(t * 0.45) * 0.16 * Math.min(1, t / 2) - yaw) * ease;
       pitch += (wantPitch - pitch) * ease;
-      stage.resize(); stage.draw(yaw, pitch, t);
+      stage.resize();
+      try { stage.draw(yaw, pitch, t); } catch (e) { dead = true; canvas.remove(); return; }
       if (!holder.classList.contains('is-live')) holder.classList.add('is-live');
     }
     canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); dead = true; holder.classList.remove('is-live'); canvas.remove(); });
@@ -377,10 +389,13 @@
     });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (k) { canvas.addEventListener(k, function () { held = null; }); });
 
-    function wake() { if (visible && !document.hidden && !last && !dead) requestAnimationFrame(frame); }
+    function wake() { if (ready && visible && !document.hidden && !last && !dead) requestAnimationFrame(frame); }
     new IntersectionObserver(function (e) { visible = e[0].isIntersecting; wake(); }, { rootMargin: '60px' }).observe(holder);
     document.addEventListener('visibilitychange', wake);
-    wake();
+    (function build() {
+      if (steps.length) { steps.shift()(); setTimeout(build, 8); return; }
+      ready = true; wake();
+    })();
   }
 
   window.KrsScene = { Stage: Stage, scenes: scenes, mount: mount, kit: { solid: solid, disc: disc, rectangle: rectangle, outline: outline, starOutline: starOutline, chain: chain, move: move, turnX: turnX, turnY: turnY, turnZ: turnZ, size: size, paint: paint, sheet: sheet, box: box, star: star, qr: qr, plate: plate, printed: printed, LOOK: LOOK, font: font, DISPLAY: DISPLAY, TEXT: TEXT, turned: turned } };

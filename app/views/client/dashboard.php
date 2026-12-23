@@ -170,7 +170,10 @@ async function refreshDashboardStats(){
     }
   }catch(e){ /* silent */ }
 }
-setInterval(refreshDashboardStats, 5000);
+// Only while somebody is looking: a dashboard left open in the background
+// would otherwise ask the server 17,000 times a day.
+setInterval(function(){ if(!document.hidden) refreshDashboardStats(); }, 5000);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) refreshDashboardStats(); });
 </script>
 
 <?php require __DIR__ . '/partials/layout_foot.php'; ?>

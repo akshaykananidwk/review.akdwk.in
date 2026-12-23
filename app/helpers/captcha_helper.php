@@ -285,6 +285,19 @@ function captchaValidateSubmission(string $form, bool $expectCaptcha): string
 }
 
 /**
+ * Are the hidden fields of this submission unusable, so that the page
+ * needs new ones? A page that was left open for a day, for example.
+ */
+function captchaFieldsExpired(string $form): bool
+{
+    $issued = (string)($_POST['_cf_t'] ?? '');
+
+    return $issued === ''
+        || !hash_equals(captchaSignTimestamp($form, $issued), (string)($_POST['_cf_s'] ?? ''))
+        || time() - (int)$issued > CAPTCHA_MAX_FORM_AGE_SECONDS;
+}
+
+/**
  * Signed so the browser cannot back-date the form and defeat the
  * minimum-fill-time check.
  *

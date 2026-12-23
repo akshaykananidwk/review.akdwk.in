@@ -65,7 +65,9 @@ final class ClientController
                 'captcha' => $needsCaptcha ? captchaWidget(CaptchaService::FORM_REGISTER) : '',
                 // A page that was open for too long gets new fields, so
                 // nothing that was typed has to be typed again.
-                'hidden' => captchaHiddenFields(CaptchaService::FORM_REGISTER),
+                'hidden' => captchaFieldsExpired(CaptchaService::FORM_REGISTER)
+                    ? captchaHiddenFields(CaptchaService::FORM_REGISTER)
+                    : '',
             ]);
             return;
         }
