@@ -1,8 +1,8 @@
 <?php
 /**
- * Google Analytics 4 and Google Search Console.
+ * Our own visitor count, Google Analytics 4 and Google Search Console.
  *
- * Both are off until an ID is entered in Admin → Global Settings, so a
+ * The two from Google are off until an ID is entered in Admin → Global Settings, so a
  * site with nothing configured ships no third-party script at all.
  *
  * GA4 waits for cookie consent. Until the visitor accepts, Consent Mode
@@ -37,6 +37,23 @@ if ($gscTag !== '' && !preg_match('/^[A-Za-z0-9_\-]{10,100}$/', $gscTag)) {
     $gscTag = '';
 }
 ?>
+  <script>
+  // Our own count for Admin > Reports: no cookie, and nothing goes to
+  // anybody else. A refresh is not a new visit. See VisitService.
+  addEventListener('load', function () {
+    function seen() {
+      try {
+        var nav = performance.getEntriesByType('navigation')[0];
+        if (navigator.webdriver || (nav && nav.type === 'reload')) { return; }
+        var d = new FormData();
+        d.append('page', location.pathname + location.search);
+        d.append('from', document.referrer);
+        navigator.sendBeacon('<?= APP_URL ?>/seen.php', d);
+      } catch (e) {}
+    }
+    if (document.prerendering) { document.addEventListener('prerenderingchange', seen, { once: true }); } else { seen(); }
+  });
+  </script>
 <?php if ($gscTag !== ''): ?>
   <meta name="google-site-verification" content="<?= htmlspecialchars($gscTag, ENT_QUOTES) ?>">
 <?php endif; ?>

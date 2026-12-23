@@ -11,6 +11,8 @@ final class CleanupJob
     private const KEEP_CRON_RUNS_DAYS = 30;
     private const KEEP_QUEUE_ROWS_DAYS = 30;
     private const KEEP_RATE_LIMIT_DAYS = 7;
+    /** Two full years, so that the report can compare one with the other. */
+    private const KEEP_VISITS_MONTHS = 25;
 
     public function run(PDO $pdo, CronLogger $log): string
     {
@@ -48,6 +50,11 @@ final class CleanupJob
             DELETE FROM notification_queue
             WHERE status IN ('sent','failed','cancelled')
               AND updated_at < DATE_SUB(NOW(), INTERVAL " . self::KEEP_QUEUE_ROWS_DAYS . " DAY)
+        ");
+
+        $parts[] = 'site_visits=' . $this->safeDelete($pdo, $log, "
+            DELETE FROM site_visits
+            WHERE created_at < DATE_SUB(NOW(), INTERVAL " . self::KEEP_VISITS_MONTHS . " MONTH)
         ");
 
         // Leftover update staging files (crashed run) older than a day.

@@ -189,6 +189,26 @@ drops its own tables.
   `node tools/render_3d_images.js <site url> public/assets/3d`.
 - Fonts are served from `public/assets/fonts/`, never from a font service.
 
+## Reports (Admin > Reports)
+
+One page with everything: visitors, QR scans, sources, Google searches, every
+business, income, and whom to call. `ReportService` does the counting.
+
+- **Visitors.** The browser reports each opened page to `public/seen.php`;
+  `VisitService` names the source and stores one row in `site_visits`. No cookie
+  and no IP address. Refreshes, robots and the logged-in admin are left out.
+  Rows are kept for 25 months.
+- **Own links.** `?utm_source=whatsapp`, `instagram`, `facebook`, `youtube`, `gbp`
+  or `card` shows up under that name. `clients.signup_source` keeps the source of
+  a new business (same phone, same day).
+- **Scans.** A refresh is one more scan but not another person. Finished days are
+  added up once in `scan_days`; it can be emptied at any time and fills itself
+  again from `review_sessions`.
+- **Google searches** come from Search Console (`SearchConsoleService`). The
+  owner uploads a service account key on the page; it is stored in
+  `system_settings` as `search_console_key` and never shown again. Answers are
+  kept for six hours in `storage/cache`.
+
 ## Ready Review Texts
 
 A text that is shown is kept for that visit for 30 minutes, and the same

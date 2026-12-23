@@ -113,6 +113,7 @@ ob_start();
 <ul>
   <li>IP address and browser user-agent, recorded with sign-in attempts and security events</li>
   <li>Session cookies needed to keep a logged-in user signed in</li>
+  <li>Which page of this website was opened, the website or link it was opened from, and whether on a phone or a computer. We count this ourselves, without a cookie and without storing the IP address: pages opened on the same day are linked by a code that is replaced every day and cannot be traced back to a person</li>
   <li>If analytics cookies are accepted: anonymised usage statistics (see <a href="#cookies">Cookies</a>)</li>
 </ul>
 
@@ -133,7 +134,8 @@ ob_start();
     <tr><td>Business name, category and facilities</td><td>To generate natural review text with AI</td><td>Performance of a contract</td></tr>
     <tr><td>IP address, sign-in attempts</td><td>To stop password guessing, bots and fraud</td><td>Legitimate interest in security</td></tr>
     <tr><td>Payment records</td><td>To take payment, give credits and meet tax and accounting rules</td><td>Contract and legal obligation</td></tr>
-    <tr><td>Analytics</td><td>To see which pages help businesses most</td><td>Consent — and only after you accept</td></tr>
+    <tr><td>Our own page count</td><td>To see how many people visit and which links bring them</td><td>Legitimate interest — it does not identify anybody</td></tr>
+    <tr><td>Google Analytics</td><td>To see which pages help businesses most</td><td>Consent — and only after you accept</td></tr>
   </tbody>
 </table></div>
 <p>
@@ -165,6 +167,7 @@ ob_start();
   <li><strong>Customer feedback and review sessions</strong> — kept for the business to act on; a business may ask us to delete its feedback at any time</li>
   <li><strong>Payment records</strong> — 8 years, as Indian tax and accounting rules require</li>
   <li><strong>Security and sign-in logs</strong> — 30 days</li>
+  <li><strong>Our own page count</strong> — 25 months</li>
   <li><strong>Sent WhatsApp / message records</strong> — 30 days</li>
   <li><strong>Password reset links and codes</strong> — deleted within 2 days, and invalid once used</li>
 </ul>

@@ -17,6 +17,7 @@ require_once __DIR__ . '/../services/WalletService.php';
 require_once __DIR__ . '/../services/WhatsAppService.php';
 require_once __DIR__ . '/../helpers/rate_limit_helper.php';
 require_once __DIR__ . '/../services/Logger.php';
+require_once __DIR__ . '/../services/VisitService.php';
 
 final class ClientController
 {
@@ -256,6 +257,13 @@ final class ClientController
             }
 
             $pdo->commit();
+
+            try {
+                $source = (new VisitService($pdo))->sourceOfThisPerson($ip, substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 500));
+                $pdo->prepare('UPDATE clients SET signup_source = ? WHERE id = ?')->execute([$source, $clientId]);
+            } catch (Throwable $e) {
+                Logger::warning(Logger::CH_APP, 'Could not note where a new business came from', ['client_id' => $clientId], $e);
+            }
 
             secureSessionStart();
             session_regenerate_id(true);
