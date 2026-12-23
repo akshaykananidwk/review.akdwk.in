@@ -85,7 +85,7 @@ ErrorDocument 404 /404.php
 # ---------------------------------------------------------------------
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml
-  AddOutputFilterByType DEFLATE application/javascript application/json
+  AddOutputFilterByType DEFLATE application/javascript text/javascript application/json
   AddOutputFilterByType DEFLATE application/xml application/rss+xml
   AddOutputFilterByType DEFLATE image/svg+xml
 </IfModule>
@@ -99,6 +99,7 @@ ErrorDocument 404 /404.php
   ExpiresByType image/x-icon "access plus 1 year"
   ExpiresByType text/css "access plus 1 month"
   ExpiresByType application/javascript "access plus 1 month"
+  ExpiresByType text/javascript "access plus 1 month"
   ExpiresByType font/woff2 "access plus 1 year"
   ExpiresByType application/manifest+json "access plus 1 week"
 </IfModule>

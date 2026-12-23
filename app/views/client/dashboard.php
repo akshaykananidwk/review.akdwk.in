@@ -135,13 +135,19 @@ require __DIR__ . '/partials/layout_head.php';
     <?php if ($page > 1): ?>
       <a class="btn" href="<?= APP_URL ?>/dashboard.php?page=<?= (int)($page - 1) ?>">Previous</a>
     <?php endif; ?>
-    <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+    <?php
+    // First, last and the pages next to this one; the rest is behind "…".
+    $shown = array_filter([1, $page - 1, $page, $page + 1, $totalPages], static fn(int $p): bool => $p >= 1 && $p <= $totalPages);
+    $before = 0;
+    foreach (array_unique($shown) as $p):
+    ?>
+      <?php if ($p > $before + 1): ?><span aria-hidden="true">…</span><?php endif; $before = $p; ?>
       <?php if ($p === $page): ?>
-        <span class="btn" style="opacity:.7;cursor:default">Page <?= (int)$p ?></span>
+        <span class="btn" aria-current="page" style="opacity:.7;cursor:default"><?= $p ?></span>
       <?php else: ?>
-        <a class="btn" href="<?= APP_URL ?>/dashboard.php?page=<?= (int)$p ?>">Page <?= (int)$p ?></a>
+        <a class="btn" href="<?= APP_URL ?>/dashboard.php?page=<?= $p ?>" aria-label="Page <?= $p ?>"><?= $p ?></a>
       <?php endif; ?>
-    <?php endfor; ?>
+    <?php endforeach; ?>
     <?php if ($page < $totalPages): ?>
       <a class="btn" href="<?= APP_URL ?>/dashboard.php?page=<?= (int)($page + 1) ?>">Next</a>
     <?php endif; ?>

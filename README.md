@@ -188,6 +188,14 @@ drops its own tables.
   `node tools/render_3d_images.js <site url> public/assets/3d`.
 - Fonts are served from `public/assets/fonts/`, never from a font service.
 
+## Ready Review Texts
+
+Ten unused texts are kept ready per business. They are topped up right after
+every delivery, once the customer has the answer, and by the scheduled job.
+When none is left, one is written while the customer waits (at most about
+eight seconds); if the AI does not answer either, the box stays empty and the
+customer writes in their own words.
+
 ## Sign-up, Login and the Security Code
 
 - Sign-up is two short steps. The answer is sent as soon as the account is

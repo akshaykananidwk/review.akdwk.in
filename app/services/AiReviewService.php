@@ -5,8 +5,11 @@ require_once __DIR__ . '/../config/config.php';
 
 final class AiReviewService
 {
-    /** Target unused pre-generated reviews per client (cron + proactive refill). */
-    public const BUFFER_TARGET = 5;
+    /**
+     * Unused texts kept ready per client. It is topped up after every
+     * delivery and by the scheduled job.
+     */
+    public const BUFFER_TARGET = 10;
 
     /** Longest customer text that is sent for a spelling check. */
     public const POLISH_MAX_CHARS = 1500;
@@ -19,8 +22,16 @@ final class AiReviewService
     {
     }
 
-    public function fillBufferToTarget(int $clientId, int $targetCount = self::BUFFER_TARGET): int
-    {
+    /**
+     * Write texts until the client has $targetCount unused ones. No new
+     * text is started after $seconds, or after $maxEmpty failed calls.
+     */
+    public function fillBufferToTarget(
+        int $clientId,
+        int $targetCount = self::BUFFER_TARGET,
+        float $seconds = 12.0,
+        int $maxEmpty = PHP_INT_MAX
+    ): int {
         $startUnused = $this->getUnusedCount($clientId);
         if ($startUnused >= $targetCount) {
             $this->log("fillBufferToTarget client={$clientId} skipped: startUnused={$startUnused} target={$targetCount}");
@@ -37,12 +48,12 @@ final class AiReviewService
         $inserted = 0;
         $attempts = 0;
         $maxAttempts = max(15, min(50, $targetCount * 5));
-        $deadline = microtime(true) + 12.0;
+        $deadline = microtime(true) + $seconds;
 
         $duplicateCount = 0;
         $emptyCount = 0;
         while ($this->getUnusedCount($clientId) < $targetCount && $attempts < $maxAttempts) {
-            if (microtime(true) > $deadline) {
+            if (microtime(true) > $deadline || $emptyCount >= $maxEmpty) {
                 break;
             }
             $attempts++;
@@ -70,6 +81,25 @@ final class AiReviewService
         $this->log("fillBufferToTarget client={$clientId} startUnused={$startUnused} endUnused={$endUnused} target={$targetCount} inserted={$inserted} attempts={$attempts} duplicates={$duplicateCount} empty={$emptyCount}");
 
         return $inserted;
+    }
+
+    /**
+     * Top up for one client, unless somebody else is already doing that.
+     * Returns the number of new texts, or null when it was busy.
+     */
+    public function fillIfFree(int $clientId, int $targetCount, float $seconds, int $maxEmpty): ?int
+    {
+        $lock = 'krs_texts_' . $clientId;
+        $get = $this->pdo->prepare('SELECT GET_LOCK(:name, 0)');
+        $get->execute([':name' => $lock]);
+        if ((int)$get->fetchColumn() !== 1) {
+            return null;
+        }
+        try {
+            return $this->fillBufferToTarget($clientId, $targetCount, $seconds, $maxEmpty);
+        } finally {
+            $this->pdo->prepare('DO RELEASE_LOCK(:name)')->execute([':name' => $lock]);
+        }
     }
 
     public function flushUnusedBufferAndRefill(int $clientId): array

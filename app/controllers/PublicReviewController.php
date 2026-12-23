@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../services/GooglePlaceService.php';
+require_once __DIR__ . '/../helpers/finish_response_helper.php';
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
@@ -24,6 +25,9 @@ final class InsufficientCreditsException extends RuntimeException
 
 final class PublicReviewController
 {
+    /** How long a customer may wait for a text when no ready one is left. */
+    private const WRITE_NOW_SECONDS = 7.0;
+
     public function showReviewPage(): void
     {
         $token = trim($_GET['t'] ?? '');
@@ -243,9 +247,10 @@ final class PublicReviewController
      * the same text back and is never billed twice (page refresh,
      * double-tap, retry after a dropped connection).
      *
-     * When the buffer is empty the customer is NOT dead-ended: they are
-     * still sent to Google to write in their own words, nothing is
-     * billed, and a background refill is queued.
+     * The store is topped up right after every delivery, once the answer
+     * is on its way. When it is empty all the same, one text is written
+     * while the customer waits a few seconds. Only if that fails too do
+     * they get an empty box and write in their own words.
      */
     public function getPositiveReviewAjax(): void
     {
@@ -306,7 +311,8 @@ final class PublicReviewController
         }
 
         try {
-            $allocated = $this->allocateAndBillReview($pdo, (int)$session['id'], (int)$session['client_id']);
+            $allocated = $this->allocateAndBillReview($pdo, (int)$session['id'], (int)$session['client_id'])
+                ?? $this->writeAndAllocateNow($pdo, (int)$session['id'], (int)$session['client_id']);
         } catch (InsufficientCreditsException) {
             echo json_encode([
                 'ok' => false,
@@ -347,7 +353,7 @@ final class PublicReviewController
             Logger::critical(Logger::CH_AI, 'Review buffer empty at customer request', [
                 'client_id' => (int)$session['client_id'],
                 'session_id' => (int)$session['id'],
-                'hint' => 'Raise the AI buffer target or the refill frequency in Admin > Cron Settings.',
+                'hint' => 'No text could be written on the spot either. Check the AI key and its quota in Admin > Global Settings.',
             ]);
 
             try {
@@ -371,23 +377,75 @@ final class PublicReviewController
                 return;
             }
 
-            echo json_encode([
+            finishResponse((string)json_encode([
                 'ok' => true,
                 'fallback' => true,
                 'review_text' => '',
                 'google_review_url' => $googleUrl,
                 'message' => 'Please share your experience in your own words on Google.',
                 'billed' => $billed,
-            ]);
+            ]));
+            $this->topUpTexts($pdo, (int)$session['client_id']);
             return;
         }
 
-        echo json_encode([
+        finishResponse((string)json_encode([
             'ok' => true,
             'review_text' => $allocated['review_text'],
             'google_review_url' => $googleUrl,
             'billed' => true,
-        ]);
+        ]));
+        $this->topUpTexts($pdo, (int)$session['client_id']);
+    }
+
+    /** Runs after the answer has been sent; nobody waits for it. */
+    private function topUpTexts(PDO $pdo, int $clientId): void
+    {
+        try {
+            (new AiReviewService($pdo))->fillIfFree($clientId, AiReviewService::BUFFER_TARGET, 12.0, 2);
+        } catch (Throwable $e) {
+            Logger::warning(Logger::CH_AI, 'Could not top up the ready texts', ['client_id' => $clientId], $e);
+        }
+    }
+
+    /**
+     * No ready text is left: write one now. If another visit is already
+     * writing for this business, wait for its texts instead of asking the
+     * AI twice. Gives up after a few seconds.
+     *
+     * @throws InsufficientCreditsException when the client cannot pay
+     * @return array{id:int,review_text:string}|null
+     */
+    private function writeAndAllocateNow(PDO $pdo, int $sessionId, int $clientId): ?array
+    {
+        $balance = $pdo->prepare('SELECT wallet_balance FROM clients WHERE id = :id LIMIT 1');
+        $balance->execute([':id' => $clientId]);
+        if ((int)$balance->fetchColumn() < $this->getPricePerReview($pdo)) {
+            throw new InsufficientCreditsException('Wallet balance is below the price per review.');
+        }
+
+        // The same visitor's other requests must not wait for this one.
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $ai = new AiReviewService($pdo);
+        $until = microtime(true) + self::WRITE_NOW_SECONDS;
+        do {
+            try {
+                $written = $ai->fillIfFree($clientId, 1, 1.0, 1);
+            } catch (Throwable $e) {
+                Logger::warning(Logger::CH_AI, 'Could not write a text on the spot', ['client_id' => $clientId], $e);
+                return null;
+            }
+            $allocated = $this->allocateAndBillReview($pdo, $sessionId, $clientId);
+            if ($allocated !== null || $written === 0) {
+                return $allocated;
+            }
+            usleep(300000);
+        } while (microtime(true) < $until);
+
+        return null;
     }
 
     /**

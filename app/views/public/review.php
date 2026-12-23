@@ -137,7 +137,11 @@ function refreshEditor(){
 }
 function replaceText(t){undoText=reviewText.value;reviewText.value=t;refreshEditor();}
 
+let asking=false;
 qa('.star').forEach(btn=>btn.addEventListener('click',async()=>{
+  // One answer at a time: a second tap would only ask for the same thing.
+  if(asking)return;asking=true;
+  const slow=setTimeout(()=>{if(selectedRating>3)showOk('Please wait a moment, your text is being written…');},700);
   try{
     const r=Number(btn.dataset.rating);selectedRating=r;setStars(r);clearMsg();q('#lbl').textContent=`You selected ${r} star${r>1?'s':''}`;
     const res=await post({action:'rate',session_uuid:sessionUuid,rating:r}); if(!res.ok){showErr(res.message||'Failed');return;}
@@ -156,7 +160,7 @@ qa('.star').forEach(btn=>btn.addEventListener('click',async()=>{
     qa('.star').forEach(b=>{b.disabled=true;b.style.cursor='default';});
   }catch(e){
     showErr((e&&e.message)?e.message:'Unable to load review. Please try again.');
-  }
+  }finally{clearTimeout(slow);asking=false;}
 }));
 
 q('#submitFeedbackBtn').addEventListener('click',async()=>{

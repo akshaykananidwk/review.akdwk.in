@@ -168,3 +168,19 @@ TestRunner::ok('the 3D scene has a still picture first', str_contains($scene, 'c
 TestRunner::ok('and stays still for people who want less motion', str_contains($scene, 'prefers-reduced-motion:reduce'));
 TestRunner::ok('assets carry the version of the site', str_ends_with(assetUrl('scene3d.js'), '/assets/scene3d.js?v=' . trim(TestRunner::source('VERSION'))));
 TestRunner::same('prices are written the Indian way', ['500', '1,000', '99,999', '1,25,000'], array_map('indianNumber', [500, 1000, 99999, 125000]));
+
+// ---------------------------------------------------------------------
+// 6. A customer does not get an empty box
+//
+// Five ready texts and a refill every ten minutes: the sixth customer in
+// a busy ten minutes got no text (reported on 24 December 2026).
+// ---------------------------------------------------------------------
+$review = TestRunner::source('app/controllers/PublicReviewController.php');
+$deliver = TestRunner::between($review, 'public function getPositiveReviewAjax', 'private function topUpTexts');
+TestRunner::ok('the delivery method was found', $deliver !== '');
+TestRunner::ok('an empty store is answered by writing a text now', (bool)preg_match('/allocateAndBillReview\(.*?\)\s*\?\? \$this->writeAndAllocateNow\(/s', $deliver));
+TestRunner::same('the store is topped up after both kinds of answer', 2, preg_match_all('/finishResponse\(.*?\)\);\s*\$this->topUpTexts\(/s', $deliver));
+$now = TestRunner::between($review, 'private function writeAndAllocateNow', 'private function allocateAndBillReview');
+TestRunner::ok('no text is written for a business that cannot pay', strpos($now, 'InsufficientCreditsException(') !== false && strpos($now, 'InsufficientCreditsException(') < strpos($now, 'fillIfFree('));
+TestRunner::ok('the wait has an end', str_contains($now, 'self::WRITE_NOW_SECONDS'));
+TestRunner::ok('browsers keep the script file', str_contains(TestRunner::source('public/.htaccess'), 'ExpiresByType text/javascript'));
